@@ -6,8 +6,18 @@ Output in --outdir: hub-<release>-custom_repositories.json (the Repository set) 
 
 Exit status (the Jenkins job maps it to the build result):
   0  green    SUCCESS
-  10 blocked  UNSTABLE: an MI has no repository (missing) or a shared key differs between sles and micro
+  10 blocked  UNSTABLE: an MI has no repository, a shared key differs between sles and micro, an expected
+              package is missing or older than --recency-days before the due date, or a NOT READY row is not
+              on the non-blocking list (that one only warns)
   1  broken   FAILURE: Jira or IBS unreachable, bad ticket
+
+Expected packages: <expected-dir>/<release>.json, hand-maintained (no file = warning, packages not checked):
+  {"non_blocking": ["text of a NOT READY row that only warns"],
+   "packages": {"<rpm base name>": {"tier": "required|watched",   # watched: only when some repo ships it
+                                    "scope": "client|server|proxy",  # default client
+                                    "only": ["glob of repo-set keys"], "except": ["glob"],
+                                    "deb": "<name on debian/ubuntu/raspios targets>"}}}
+Targets are the keys of the Repository set. Build time = <time build=> of the repo's primary.xml(.gz).
 
 Same environment as hub_release_repositories.py: JIRA_API_TOKEN, JIRA_URL (and IBS_URL_PREFIX for a fake IBS).
 """
@@ -155,6 +165,7 @@ def prepare(args, outdir: Path) -> dict:
         "due_date": next((t["due_date"] for t in tickets if t["due_date"]), None),
         "tickets": [{k: t[k] for k in ("key", "release", "mi_ids", "slfo_prs", "not_ready")} for t in tickets],
         "missing": {}, "merge_warnings": {}, "missing_packages": {}, "stale_packages": {}, "warnings": [],
+        "not_ready_rows": [],
     }
     due = gate["due_date"]
     cutoff = None
@@ -164,6 +175,14 @@ def prepare(args, outdir: Path) -> dict:
     else:
         gate["warnings"].append("no due date on the ticket(s): staleness not checked")
     cache: dict = {}
+    non_blocking = set()
+    for release in plan:
+        non_blocking |= set((load_expected(Path(args.expected_dir), release) or {}).get("non_blocking", []))
+    for row in (r for t in tickets for r in t["not_ready_rows"]):
+        if any(word in row for word in non_blocking):
+            gate["warnings"].append(f"NOT READY (non-blocking): {row}")
+        else:
+            gate["not_ready_rows"].append(row)
     for release, mis in plan.items():
         slfo = [pr for t in tickets if t["release"] == release for pr in t["slfo_prs"]]
         repository_set, conflicts = build_repository_set(release, mis, slfo)
@@ -176,7 +195,8 @@ def prepare(args, outdir: Path) -> dict:
             gate["warnings"].append(f"{release}: no expected-package file, packages not checked")
         gate["missing_packages"][release], gate["stale_packages"][release] = (
             package_gate(repository_set, expected, cutoff, cache) if expected else ({}, {}))
-    if any(v for k in ("missing", "merge_warnings", "missing_packages", "stale_packages") for v in gate[k].values() if v):
+    if any(v for k in ("missing", "merge_warnings", "missing_packages", "stale_packages") for v in gate[k].values() if v) \
+            or gate["not_ready_rows"]:
         gate["status"] = "blocked"
     return gate
 

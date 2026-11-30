@@ -262,6 +262,28 @@ class TestPackageGate(BvPrepareCase):
         self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
         self.assertTrue(any("no expected-package file" in w for w in self.gate()["warnings"]))
 
+    NOT_READY = DESCRIPTION_51.replace(
+        "h2. Other", "|SLE 15-SP7|monitoring|NOT READY|SUSE:Maintenance:46932| |\nh2. Other")
+
+    def test_not_ready_row_blocks(self):
+        result = self.gate_run({}, {}, tickets=[jira_issue("MSQA-1061", SUMMARY_51, self.NOT_READY)])
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        rows = self.gate()["not_ready_rows"]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("monitoring", rows[0])
+
+    def test_not_ready_row_on_the_non_blocking_list_only_warns(self):
+        result = self.gate_run({}, {}, tickets=[jira_issue("MSQA-1061", SUMMARY_51, self.NOT_READY)],
+                               non_blocking=["monitoring"])
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+        self.assertEqual(self.gate()["not_ready_rows"], [])
+        self.assertTrue(any("NOT READY" in w and "monitoring" in w for w in self.gate()["warnings"]))
+
+    def test_not_ready_row_in_the_ignored_salt_section_is_ignored(self):
+        description = DESCRIPTION_51 + "|SLE 15-SP7|salt|NOT READY|SUSE:Maintenance:99999|\n"
+        result = self.gate_run({}, {}, tickets=[jira_issue("MSQA-1061", SUMMARY_51, description)])
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+
 
 class TestBvPrepareBroken(BvPrepareCase):
 
