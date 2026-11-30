@@ -142,12 +142,15 @@ def run(params) {
 
                 stage('Deploy') {
                     if (params.use_previous_terraform_state && currentBuild.previousBuild != null) {
-                        // Restore Terraform states from artifacts
-                        copyArtifacts(
+                        if (fileExists("${localSumaformDirPath}terraform.tfstate")) {
+                            echo 'Using workspace Terraform state; it may have been updated by environment cleanup.'
+                        } else {
+                            copyArtifacts(
                                 projectName: env.JOB_NAME,
                                 selector: lastWithArtifacts(),
                                 optional: true
-                        )
+                            )
+                        }
                     }
 
                     if (params.must_deploy) {
