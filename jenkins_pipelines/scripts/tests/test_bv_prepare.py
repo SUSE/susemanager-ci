@@ -26,6 +26,10 @@ h2. Other classic salt packages
 |SLE 15-SP7|salt|READY|SUSE:Maintenance:99999|
 |SL Micro 6.1|salt|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:7777| |
 """
+DESCRIPTION_52 = """h2. Packages
+|SLE 15-SP7|updated extensions|READY|SUSE:Maintenance:47000| |
+|SL Micro 6.1|SLFO|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:9800| |
+"""
 
 
 class FakeServer(ThreadingHTTPServer):
@@ -171,10 +175,20 @@ class TestBvPrepare(BvPrepareCase):
         self.assertIn("sles15sp4_minion", self.gate()["merge_warnings"]["5.1"])
         self.assertTrue((self.out / "hub-5.1-custom_repositories.json").exists())
 
+    def test_two_tickets_give_one_repository_set_per_version_and_one_gate(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51),
+                             jira_issue("MSQA-1062", SUMMARY_52, DESCRIPTION_52)],
+                            ["/Maintenance:/46932/", "/Maintenance:/47000/", "PullRequest:/9672:/SLES", "PullRequest:/9800:/SLES"])
+        result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062")
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+        self.assertEqual(sorted(p.name for p in self.out.glob("*.json")),
+                         ["gate.json", "hub-5.1-custom_repositories.json", "hub-5.2-custom_repositories.json"])
+        self.assertIn("47000", json.loads((self.out / "hub-5.2-custom_repositories.json").read_text())["sles15sp7_minion"])
+        self.assertEqual([t["release"] for t in self.gate()["tickets"]], ["5.1", "5.2"])
+
 
 EL9 = "/Maintenance:/46932/SUSE_Updates_MultiLinuxManagerTools_EL-9_x86_64/"
 PUBLISHED = ["/Maintenance:/46932/", "PullRequest:/9672:/SLES"]
-
 
 class TestPackageGate(BvPrepareCase):
     """Due date of the fake ticket is 2026-12-10, recency_days 21: a build older than 2026-11-19 is stale."""
