@@ -22,6 +22,14 @@ def issue(key, summary, description):
 
 class TestParse(unittest.TestCase):
 
+    def test_ignored_section_ends_only_at_same_or_higher_heading(self):
+        description = ("h2. Packages\n|a|READY|SUSE:Maintenance:1|\n"
+                       "h3. Other classic salt packages\n|a|READY|SUSE:Maintenance:2|\n"
+                       "h4. Details\n|a|READY|SUSE:Maintenance:3|\n"
+                       "h3. Next\n|a|READY|SUSE:Maintenance:4|\n")
+        ticket = h.parse_ticket(issue("MSQA-1", "Linux Manager 5.1", description))
+        self.assertEqual(ticket["mi_ids"], ["1", "4"])
+
     def test_release_and_mis_from_ticket(self):
         t = h.parse_ticket(issue("MSQA-1061", "SUSE Multi-Linux Manager 5.1 - 5.1.6 MU", DESCRIPTION_51))
         self.assertEqual(t["release"], "5.1")

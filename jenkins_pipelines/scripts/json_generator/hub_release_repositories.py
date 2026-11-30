@@ -43,12 +43,26 @@ RELEASE_RE = re.compile(r"Linux Manager\s+(\d+\.\d+)")
 KEY_RE = re.compile(r"([A-Z][A-Z0-9]+-\d+)")
 PR_RE = re.compile(r"PullRequest:/?(\d+)")
 DUE_RE = re.compile(r"(?i)due date\D{0,10}(\d{4}-\d{2}-\d{2})")
-IGNORED_SECTION_RE = re.compile(r"(?is)^h\d\.[^\n]*other classic salt packages.*?(?=^h\d\.|\Z)", re.M)
+HEADING_RE = re.compile(r"h(\d)\.")
 # Registry of the 5.1 MU containers (MI project), confirmed on MSQA-1061. 5.2 is not derived.
 REGISTRY_HINT = {
     "5.1": "registry.suse.de/suse/sle-15-sp7/update/products/multilinuxmanager51/update/containerfile "
            "(already the default of manager-5.1-qe-hub-testing)",
 }
+
+
+def drop_ignored_section(description: str) -> str:
+    """Removes the "other classic salt packages" section: from its heading to the next heading of the same or higher level."""
+    kept, level = [], None
+    for line in description.splitlines(keepends=True):
+        heading = HEADING_RE.match(line)
+        if heading and level is not None and int(heading.group(1)) <= level:
+            level = None
+        if heading and level is None and "other classic salt packages" in line.lower():
+            level = int(heading.group(1))
+        if level is None:
+            kept.append(line)
+    return "".join(kept)
 
 
 def ticket_key(value: str) -> tuple[str, str | None]:
@@ -79,7 +93,7 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
     fields = issue["fields"]
     summary = fields.get("summary") or ""
     # the "other classic salt packages" section is not part of the release content
-    description = IGNORED_SECTION_RE.sub("", fields.get("description") or "")
+    description = drop_ignored_section(fields.get("description") or "")
     release = release_override
     if not release:
         match = RELEASE_RE.search(summary)
