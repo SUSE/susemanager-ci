@@ -108,6 +108,7 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
         "release": release,
         "mi_ids": mi_ids,
         "not_ready": description.count("NOT READY"),
+        "not_ready_rows": [row.strip() for row in description.splitlines() if "NOT READY" in row],
     }
 
 
