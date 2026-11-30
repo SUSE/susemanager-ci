@@ -1,0 +1,168 @@
+"""bv-prepare through the whole job script: Jira and IBS are faked over HTTP, the script runs as a subprocess.
+
+Observed: exit status (0 green, 10 blocked, 1 broken), the Repository set files and gate.json.
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent.parent / "json_generator" / "bv_prepare.py"
+EXIT_GREEN, EXIT_BLOCKED, EXIT_BROKEN = 0, 10, 1
+
+SUMMARY_51 = "SUSE Multi-Linux Manager 5.1 - 5.1.6 MU"
+SUMMARY_52 = "SUSE Multi-Linux Manager 5.2 - 5.2.2"
+DESCRIPTION_51 = """h2. Packages
+|SLE 15-SP7|updated extensions|READY|SUSE:Maintenance:46932| |
+|SL Micro 6.1|SLFO|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:9672| |
+|SL Micro 6.1|released|READY|SLFO:Products:MultiLinuxManagerTools:SL-Micro-6:ToTest| |
+h2. Other classic salt packages
+|SLE 15-SP7|salt|READY|SUSE:Maintenance:99999|
+|SL Micro 6.1|salt|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:7777| |
+"""
+
+
+class FakeServer(ThreadingHTTPServer):
+    """Jira (/rest/api/2/issue/KEY) and IBS (any other path) on one port."""
+
+    def __init__(self, tickets, published, flip=None):
+        super().__init__(("127.0.0.1", 0), self.Handler)
+        self.tickets, self.published, self.flip = tickets, published, flip
+        self.hits = {}
+        self.lock = threading.Lock()
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.server_port}"
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, code, body=b""):
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            path, srv = self.path.split("?")[0], self.server
+            if path.startswith("/rest/api/2/issue/"):
+                ticket = srv.tickets.get(path.rsplit("/", 1)[1])
+                if ticket is None:
+                    return self.reply(404)
+                return self.reply(200, json.dumps(ticket).encode())
+            with srv.lock:
+                srv.hits[path] = srv.hits.get(path, 0) + 1
+                nth = srv.hits[path]
+            if srv.flip:  # (path fragment answering only on the 1st hit, one answering only after)
+                first_only, later_only = srv.flip
+                if first_only in path:
+                    return self.reply(200 if nth == 1 else 404)
+                if later_only in path:
+                    return self.reply(404 if nth == 1 else 200)
+            if any(fragment in path for fragment in srv.published):
+                return self.reply(200)
+            self.reply(404)
+
+
+def jira_issue(key, summary, description, duedate="2026-12-10"):
+    return {"key": key, "fields": {"summary": summary, "description": description, "duedate": duedate,
+                                   "status": {"name": "In Progress"}}}
+
+
+class BvPrepareCase(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.out = Path(self.tmp.name) / "out"
+
+    def run_job(self, server, *args, jira_url=None):
+        env = {**os.environ, "JIRA_URL": jira_url or server.url, "JIRA_API_TOKEN": "t",
+              "IBS_URL_PREFIX": f"{server.url}/ibs/SUSE:"}
+        return subprocess.run([sys.executable, str(SCRIPT), *args, "--outdir", str(self.out)],
+                              cwd=self.tmp.name, env=env, capture_output=True, text=True, timeout=300)
+
+    def serve(self, tickets, published, flip=None):
+        server = FakeServer({t["key"]: t for t in tickets}, published, flip)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server
+
+    def gate(self):
+        return json.loads((self.out / "gate.json").read_text())
+
+
+class TestBvPrepare(BvPrepareCase):
+
+    def test_valid_ticket_writes_repository_set_and_green_gate(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], ["/Maintenance:/46932/", "PullRequest:/9672:/SLES"])
+        result = self.run_job(server, "--jira", "MSQA-1061", "--recency-days", "21")
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+        repo_set = json.loads((self.out / "hub-5.1-custom_repositories.json").read_text())
+        self.assertIn("server_non_transactional", repo_set)
+        self.assertIn("server_transactional", repo_set)
+        self.assertIn("46932", repo_set["sles15sp7_minion"])
+        gate = self.gate()
+        self.assertEqual(gate["status"], "green")
+        self.assertEqual(gate["due_date"], "2026-12-10")
+        self.assertEqual(gate["recency_days"], 21)
+        self.assertEqual(gate["tickets"][0]["mi_ids"], ["46932"])
+        self.assertEqual(gate["tickets"][0]["slfo_prs"], ["9672"])
+
+    def test_other_classic_salt_packages_section_is_ignored(self):
+        published = ["/Maintenance:/46932/", "/Maintenance:/99999/", "PullRequest:/9672:/SLES", "PullRequest:/7777:/SLES"]
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], published)
+        self.assertEqual(self.run_job(server, "--jira", "MSQA-1061").returncode, EXIT_GREEN)
+        text = (self.out / "hub-5.1-custom_repositories.json").read_text()
+        self.assertNotIn("99999", text)
+        self.assertNotIn("7777", text)
+
+    def test_mi_without_any_repository_blocks(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], ["PullRequest:/9672:/SLES"])
+        result = self.run_job(server, "--jira", "MSQA-1061")
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        self.assertEqual(self.gate()["status"], "blocked")
+        self.assertEqual(self.gate()["missing"], {"5.1": ["46932"]})
+
+    def test_shared_key_differing_between_sles_and_micro_blocks(self):
+        # the fake IBS answers the two runs differently: sles sees only the Systems-Management repo, micro only the tools one
+        flip = ("SLE-Module-Systems-Management_15-SP4_x86_64", "MultiLinuxManagerTools_SLE-15_x86_64")
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)],
+                            ["/Maintenance:/46932/", "PullRequest:/9672:/SLES"], flip)
+        result = self.run_job(server, "--jira", "MSQA-1061")
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        self.assertIn("sles15sp4_minion", self.gate()["merge_warnings"]["5.1"])
+        self.assertTrue((self.out / "hub-5.1-custom_repositories.json").exists())
+
+
+class TestBvPrepareBroken(BvPrepareCase):
+
+    def test_unreachable_jira_is_a_failure(self):
+        server = self.serve([], [])
+        result = self.run_job(server, "--jira", "MSQA-1061", jira_url="http://127.0.0.1:1")
+        self.assertEqual(result.returncode, EXIT_BROKEN, result.stdout + result.stderr)
+        self.assertEqual(self.gate()["status"], "broken")
+
+    def test_unknown_ticket_is_a_failure(self):
+        server = self.serve([], [])
+        self.assertEqual(self.run_job(server, "--jira", "MSQA-1").returncode, EXIT_BROKEN)
+
+    def test_ticket_with_unknown_release_is_a_failure(self):
+        server = self.serve([jira_issue("MSQA-7", "Something else", DESCRIPTION_51)], [])
+        self.assertEqual(self.run_job(server, "--jira", "MSQA-7").returncode, EXIT_BROKEN)
+
+    def test_ticket_without_mis_is_a_failure(self):
+        server = self.serve([jira_issue("MSQA-8", SUMMARY_51, "nothing here")], [])
+        self.assertEqual(self.run_job(server, "--jira", "MSQA-8").returncode, EXIT_BROKEN)
+
+
+if __name__ == "__main__":
+    unittest.main()
