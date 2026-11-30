@@ -63,6 +63,8 @@ class FakeServer(ThreadingHTTPServer):
             for fragment, packages in srv.rpms.items():
                 if fragment in path and path.endswith("/repodata/repomd.xml"):
                     return self.reply(200, REPOMD.encode())
+                if fragment in path and path.endswith("/Packages"):
+                    return self.reply(200, "".join(f"Package: {n}\nVersion: 1\n\n" for n, _ in packages).encode())
                 if fragment in path and path.endswith("/repodata/primary.xml"):
                     return self.reply(200, primary_xml(packages).encode())
             with srv.lock:
@@ -215,6 +217,50 @@ class TestPackageGate(BvPrepareCase):
         rpms = {EL9: [("venv-salt-minion", epoch("2026-01-01")), ("venv-salt-minion", epoch("2026-12-01"))]}
         result = self.gate_run(rpms, {"venv-salt-minion": {"only": ["rhel9_minion"]}})
         self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+
+    def test_only_and_except_select_client_targets(self):
+        rpms = {EL9: [("mgrctl", epoch("2026-12-01"))]}
+        # rhel8 has no repo content, so it would be missing if the except did not exclude it
+        packages = {"mgrctl": {"only": ["rhel9_minion", "rhel8_minion"], "except": ["rhel8_*"]}}
+        result = self.gate_run(rpms, packages)
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+
+    def test_required_package_is_checked_on_every_target_it_applies_to(self):
+        result = self.gate_run({EL9: [("mgrctl", epoch("2026-12-01"))]}, {"mgrctl": {"only": ["rhel*_minion"]}})
+        self.assertEqual(result.returncode, EXIT_BLOCKED)
+        missing = self.gate()["missing_packages"]["5.1"]
+        self.assertIn("rhel8_minion", missing)
+        self.assertNotIn("rhel9_minion", missing)
+
+    def test_watched_package_is_ignored_when_no_mi_ships_it(self):
+        result = self.gate_run({EL9: [("mgrctl", epoch("2026-12-01"))]},
+                               {"golang-github-prometheus": {"tier": "watched", "only": ["rhel9_minion"]}})
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+
+    def test_watched_package_is_checked_when_an_mi_ships_it(self):
+        rpms = {EL9: [("golang-github-prometheus", epoch("2026-12-01"))]}
+        result = self.gate_run(rpms, {"golang-github-prometheus": {"tier": "watched", "only": ["rhel*_minion"]}})
+        self.assertEqual(result.returncode, EXIT_BLOCKED)
+        self.assertIn("rhel8_minion", self.gate()["missing_packages"]["5.1"])
+
+    def deb_run(self, names):
+        debian = "/Maintenance:/46932/SUSE_Updates_MultiLinuxManagerTools_Debian-13_x86_64/"
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED, rpms={debian: [(n, 0) for n in names]})
+        packages = {"venv-salt-minion": {"only": ["debian13_minion"], "deb": "venv-salt-minion-deb"}}
+        return self.run_job(server, "--jira", "MSQA-1061", *self.expected(packages))
+
+    def test_deb_alias_names_the_package_on_debian_targets(self):
+        self.assertEqual(self.deb_run(["venv-salt-minion-deb"]).returncode, EXIT_GREEN)
+
+    def test_deb_target_without_the_alias_is_missing(self):
+        self.assertEqual(self.deb_run(["venv-salt-minion"]).returncode, EXIT_BLOCKED)
+        self.assertEqual(self.gate()["missing_packages"]["5.1"], {"debian13_minion": ["venv-salt-minion"]})
+
+    def test_no_expected_file_only_warns(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED)
+        result = self.run_job(server, "--jira", "MSQA-1061", "--expected-dir", self.tmp.name)
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+        self.assertTrue(any("no expected-package file" in w for w in self.gate()["warnings"]))
 
 
 class TestBvPrepareBroken(BvPrepareCase):
