@@ -26,6 +26,10 @@ h2. Other classic salt packages
 |SLE 15-SP7|salt|READY|SUSE:Maintenance:99999|
 |SL Micro 6.1|salt|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:7777| |
 """
+DESCRIPTION_52 = """h2. Packages
+|SLE 15-SP7|updated extensions|READY|SUSE:Maintenance:47000| |
+|SL Micro 6.1|SLFO|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:9800| |
+"""
 
 
 class FakeServer(ThreadingHTTPServer):
@@ -171,10 +175,20 @@ class TestBvPrepare(BvPrepareCase):
         self.assertIn("sles15sp4_minion", self.gate()["merge_warnings"]["5.1"])
         self.assertTrue((self.out / "hub-5.1-custom_repositories.json").exists())
 
+    def test_two_tickets_give_one_repository_set_per_version_and_one_gate(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51),
+                             jira_issue("MSQA-1062", SUMMARY_52, DESCRIPTION_52)],
+                            ["/Maintenance:/46932/", "/Maintenance:/47000/", "PullRequest:/9672:/SLES", "PullRequest:/9800:/SLES"])
+        result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062")
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+        self.assertEqual(sorted(p.name for p in self.out.glob("*.json")),
+                         ["gate.json", "hub-5.1-custom_repositories.json", "hub-5.2-custom_repositories.json"])
+        self.assertIn("47000", json.loads((self.out / "hub-5.2-custom_repositories.json").read_text())["sles15sp7_minion"])
+        self.assertEqual([t["release"] for t in self.gate()["tickets"]], ["5.1", "5.2"])
+
 
 EL9 = "/Maintenance:/46932/SUSE_Updates_MultiLinuxManagerTools_EL-9_x86_64/"
 PUBLISHED = ["/Maintenance:/46932/", "PullRequest:/9672:/SLES"]
-
 
 class TestPackageGate(BvPrepareCase):
     """Due date of the fake ticket is 2026-12-10, recency_days 21: a build older than 2026-11-19 is stale."""
@@ -283,6 +297,37 @@ class TestPackageGate(BvPrepareCase):
         description = DESCRIPTION_51 + "|SLE 15-SP7|salt|NOT READY|SUSE:Maintenance:99999|\n"
         result = self.gate_run({}, {}, tickets=[jira_issue("MSQA-1061", SUMMARY_51, description)])
         self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+
+
+class TestReport(BvPrepareCase):
+    """report.html is the page the Jenkins job publishes on the build."""
+
+    def report(self):
+        return (self.out / "report.html").read_text()
+
+    def test_report_shows_mis_prs_repository_set_and_gate(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51),
+                             jira_issue("MSQA-1062", SUMMARY_52, DESCRIPTION_52)], PUBLISHED + ["/Maintenance:/47000/", "PullRequest:/9800:/SLES"])
+        result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062",
+                              *self.expected({"venv-salt-minion": {"only": ["rhel9_minion"]}}))
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        page = self.report()
+        for text in ("MSQA-1061", "MSQA-1062", "46932", "47000", "9672", "9800", "2026-12-10", "rhel9_minion",
+                     "/Maintenance:/46932/SUSE_Updates_MultiLinuxManagerTools_EL-9_x86_64", "blocked", "venv-salt-minion"):
+            self.assertIn(text, page)
+
+    def test_report_escapes_jira_text(self):
+        description = DESCRIPTION_51.replace(
+            "h2. Other", "|SLE 15-SP7|<script>alert(1)</script>|NOT READY|SUSE:Maintenance:46932| |\nh2. Other")
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, description)], PUBLISHED)
+        self.run_job(server, "--jira", "MSQA-1061")
+        self.assertNotIn("<script>", self.report())
+        self.assertIn("&lt;script&gt;", self.report())
+
+    def test_report_exists_when_the_run_is_broken(self):
+        server = self.serve([], [])
+        self.run_job(server, "--jira", "MSQA-1")
+        self.assertIn("broken", self.report())
 
 
 class TestBvPrepareBroken(BvPrepareCase):

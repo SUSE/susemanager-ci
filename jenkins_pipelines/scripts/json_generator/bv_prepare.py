@@ -24,6 +24,7 @@ Same environment as hub_release_repositories.py: JIRA_API_TOKEN, JIRA_URL (and I
 import argparse
 import fnmatch
 import gzip
+import html
 import json
 import sys
 import tempfile
@@ -152,7 +153,7 @@ def load_expected(directory: Path, release: str) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
-def prepare(args, outdir: Path) -> dict:
+def prepare(args, outdir: Path, sets: dict) -> dict:
     tickets = []
     for value in args.jira:
         key, override = hub.ticket_key(value)
@@ -188,6 +189,7 @@ def prepare(args, outdir: Path) -> dict:
         repository_set, conflicts = build_repository_set(release, mis, slfo)
         (outdir / f"hub-{release}-custom_repositories.json").write_text(
             json.dumps(repository_set, indent=2, sort_keys=True), encoding="utf-8")
+        sets[release] = repository_set
         gate["missing"][release] = missing_mis(repository_set, mis)
         gate["merge_warnings"][release] = conflicts
         expected = load_expected(Path(args.expected_dir), release)
@@ -199,6 +201,33 @@ def prepare(args, outdir: Path) -> dict:
             or gate["not_ready_rows"]:
         gate["status"] = "blocked"
     return gate
+
+
+def render_report(gate: dict, sets: dict) -> str:
+    """Self-contained HTML page of gate.json and the Repository sets. Every value is escaped (Jira text is untrusted)."""
+    e = lambda v: html.escape(str(v))  # noqa: E731
+    out = [f"<html><head><meta charset='utf-8'><title>bv-prepare</title></head><body><h1>bv-prepare: {e(gate['status'])}</h1>"]
+    if "error" in gate:
+        out.append(f"<pre>{e(gate['error'])}</pre>")
+    else:
+        out.append(f"<p>Due date: {e(gate['due_date'])}, recency: {e(gate['recency_days'])} days</p><h2>Tickets</h2><table border=1>"
+                   "<tr><th>Ticket</th><th>Release</th><th>MIs</th><th>PR projects</th></tr>")
+        out += [f"<tr><td>{e(t['key'])}</td><td>{e(t['release'])}</td><td>{e(', '.join(t['mi_ids']))}</td>"
+                f"<td>{e(', '.join(t['slfo_prs']))}</td></tr>" for t in gate["tickets"]]
+        out.append("</table>")
+        for release, repository_set in sets.items():
+            out.append(f"<h2>{e(release)}</h2><h3>Gate</h3><ul>")
+            for label, per_target in (("missing", gate["missing_packages"][release]), ("stale", gate["stale_packages"][release])):
+                out += [f"<li>{label} on {e(target)}: {e(json.dumps(items))}</li>" for target, items in per_target.items()]
+            out += [f"<li>MI without repository: {e(mi)}</li>" for mi in gate["missing"][release]]
+            out += [f"<li>merge warning: {e(w)}</li>" for w in gate["merge_warnings"][release]]
+            out.append("</ul><h3>Repository set</h3><table border=1><tr><th>Target</th><th>Key</th><th>URL</th></tr>")
+            out += [f"<tr><td>{e(target)}</td><td>{e(key)}</td><td>{e(url)}</td></tr>"
+                    for target, repos in sorted(repository_set.items()) for key, url in sorted(repos.items())]
+            out.append("</table>")
+        out.append("<h2>Not ready</h2><ul>" + "".join(f"<li>{e(r)}</li>" for r in gate["not_ready_rows"]) + "</ul>")
+        out.append("<h2>Warnings</h2><ul>" + "".join(f"<li>{e(w)}</li>" for w in gate["warnings"]) + "</ul>")
+    return "".join(out) + "</body></html>"
 
 
 def main(argv=None) -> int:
@@ -213,11 +242,13 @@ def main(argv=None) -> int:
         parser.error("at most two tickets (a 5.1 and a 5.2 one)")
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
+    sets: dict = {}
     try:
-        gate = prepare(args, outdir)
+        gate = prepare(args, outdir, sets)
     except SystemExit as e:
         gate = {"status": "broken", "error": str(e.code)}
     (outdir / "gate.json").write_text(json.dumps(gate, indent=2, sort_keys=True), encoding="utf-8")
+    (outdir / "report.html").write_text(render_report(gate, sets), encoding="utf-8")
     print(f"bv-prepare: gate {gate['status']}" + (f": {gate['error']}" if "error" in gate else ""))
     return {"green": EXIT_GREEN, "blocked": EXIT_BLOCKED}.get(gate["status"], EXIT_BROKEN)
 
