@@ -41,6 +41,9 @@ RELEASES = ("5.1", "5.2")
 MI_RE = re.compile(r"SUSE:/?Maintenance:/?(\d+)")
 RELEASE_RE = re.compile(r"Linux Manager\s+(\d+\.\d+)")
 KEY_RE = re.compile(r"([A-Z][A-Z0-9]+-\d+)")
+PR_RE = re.compile(r"PullRequest:/?(\d+)")
+DUE_RE = re.compile(r"(?i)due date\D{0,10}(\d{4}-\d{2}-\d{2})")
+IGNORED_SECTION_RE = re.compile(r"(?is)^h\d\.[^\n]*other classic salt packages.*?(?=^h\d\.|\Z)", re.M)
 # Registry of the 5.1 MU containers (MI project), confirmed on MSQA-1061. 5.2 is not derived.
 REGISTRY_HINT = {
     "5.1": "registry.suse.de/suse/sle-15-sp7/update/products/multilinuxmanager51/update/containerfile "
@@ -60,7 +63,7 @@ def ticket_key(value: str) -> tuple[str, str | None]:
 
 
 def fetch_issue(key: str, base_url: str, token: str) -> dict:
-    url = f"{base_url.rstrip('/')}/rest/api/2/issue/{key}?fields=summary,status,description"
+    url = f"{base_url.rstrip('/')}/rest/api/2/issue/{key}?fields=summary,status,description,duedate"
     request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
@@ -75,7 +78,8 @@ def fetch_issue(key: str, base_url: str, token: str) -> dict:
 def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
     fields = issue["fields"]
     summary = fields.get("summary") or ""
-    description = fields.get("description") or ""
+    # the "other classic salt packages" section is not part of the release content
+    description = IGNORED_SECTION_RE.sub("", fields.get("description") or "")
     release = release_override
     if not release:
         match = RELEASE_RE.search(summary)
@@ -88,8 +92,17 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
     for mi in MI_RE.findall(description):
         if mi not in mi_ids:
             mi_ids.append(mi)
+    # a :ToTest row means the content is released to test, so it has no PullRequest
+    slfo_prs: list[str] = []
+    for row in description.splitlines():
+        if ":ToTest" in row:
+            continue
+        slfo_prs += [pr for pr in PR_RE.findall(row) if pr not in slfo_prs]
+    due = fields.get("duedate") or (DUE_RE.search(description) or [None, None])[1]
     return {
         "key": issue["key"],
+        "slfo_prs": slfo_prs,
+        "due_date": due,
         "summary": summary,
         "status": (fields.get("status") or {}).get("name", "?"),
         "release": release,
@@ -168,6 +181,17 @@ def parse_args(argv=None):
     return args
 
 
+def jira_token() -> str:
+    token = os.environ.get("JIRA_API_TOKEN") or os.environ.get("JIRA_TOKEN")
+    if not token:
+        raise SystemExit("JIRA_API_TOKEN is not set (restart the container after adding it to docker-compose.yml)")
+    return token
+
+
+def jira_url() -> str:
+    return os.environ.get("JIRA_URL") or DEFAULT_JIRA_URL
+
+
 def load_plan(args) -> tuple[dict[str, list[str]], list[dict]]:
     if args.mi_ids:
         mis = [mi for value in args.mi_ids for mi in value.split(",") if mi]
@@ -175,10 +199,7 @@ def load_plan(args) -> tuple[dict[str, list[str]], list[dict]]:
         if any(r not in RELEASES for r in releases):
             raise SystemExit(f"--releases must be a list of {', '.join(RELEASES)}")
         return {r: mis for r in releases}, []
-    token = os.environ.get("JIRA_API_TOKEN") or os.environ.get("JIRA_TOKEN")
-    if not token:
-        raise SystemExit("JIRA_API_TOKEN is not set (restart the container after adding it to docker-compose.yml)")
-    base_url = os.environ.get("JIRA_URL") or DEFAULT_JIRA_URL
+    token, base_url = jira_token(), jira_url()
     tickets = []
     for value in args.jira:
         key, override = ticket_key(value)
