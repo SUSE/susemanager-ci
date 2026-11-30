@@ -109,11 +109,16 @@ class BvPrepareCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.out = Path(self.tmp.name) / "out"
+        self.expected_dir = Path(self.tmp.name) / "expected"
+        self.expected_dir.mkdir()
+        for release in ("5.1", "5.2"):
+            (self.expected_dir / f"{release}.json").write_text('{"packages": {}}')
 
     def run_job(self, server, *args, jira_url=None):
         env = {**os.environ, "JIRA_URL": jira_url or server.url, "JIRA_API_TOKEN": "t",
               "IBS_URL_PREFIX": f"{server.url}/ibs/SUSE:"}
-        return subprocess.run([sys.executable, str(SCRIPT), *args, "--outdir", str(self.out)],
+        default = [] if "--expected-dir" in args else ["--expected-dir", str(self.expected_dir)]
+        return subprocess.run([sys.executable, str(SCRIPT), *args, *default, "--outdir", str(self.out)],
                               cwd=self.tmp.name, env=env, capture_output=True, text=True, timeout=300)
 
     def serve(self, tickets, published, flip=None, rpms=None):
@@ -124,10 +129,8 @@ class BvPrepareCase(unittest.TestCase):
 
     def expected(self, packages, **extra):
         """Writes the expected-package file of 5.1 and returns the args that point the job at it."""
-        directory = Path(self.tmp.name) / "expected"
-        directory.mkdir(exist_ok=True)
-        (directory / "5.1.json").write_text(json.dumps({"packages": packages, **extra}))
-        return ["--expected-dir", str(directory)]
+        (self.expected_dir / "5.1.json").write_text(json.dumps({"packages": packages, **extra}))
+        return ["--expected-dir", str(self.expected_dir)]
 
     def gate(self):
         return json.loads((self.out / "gate.json").read_text())
@@ -145,7 +148,7 @@ class TestBvPrepare(BvPrepareCase):
         self.assertIn("46932", repo_set["sles15sp7_minion"])
         gate = self.gate()
         self.assertEqual(gate["status"], "green")
-        self.assertEqual(gate["due_date"], "2026-12-10")
+        self.assertEqual(gate["due_dates"], {"5.1": "2026-12-10"})
         self.assertEqual(gate["recency_days"], 21)
         self.assertEqual(gate["tickets"][0]["mi_ids"], ["46932"])
         self.assertEqual(gate["tickets"][0]["slfo_prs"], ["9672"])
@@ -270,11 +273,40 @@ class TestPackageGate(BvPrepareCase):
         self.assertEqual(self.deb_run(["venv-salt-minion"]).returncode, EXIT_BLOCKED)
         self.assertEqual(self.gate()["missing_packages"]["5.1"], {"debian13_minion": ["venv-salt-minion"]})
 
-    def test_no_expected_file_only_warns(self):
+    def test_no_expected_file_blocks_with_a_reason(self):
         server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED)
-        result = self.run_job(server, "--jira", "MSQA-1061", "--expected-dir", self.tmp.name)
-        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
-        self.assertTrue(any("no expected-package file" in w for w in self.gate()["warnings"]))
+        (self.expected_dir / "5.1.json").unlink()
+        result = self.run_job(server, "--jira", "MSQA-1061")
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        self.assertEqual(self.gate()["status"], "blocked")
+        self.assertTrue(any("5.1" in b and "no expected-package file" in b for b in self.gate()["blockers"]))
+
+    def test_client_target_without_any_repository_is_missing(self):
+        # rhel8_minion is a client target of the node tables but the fake IBS publishes nothing for it
+        result = self.gate_run({EL9: [("mgrctl", epoch("2026-12-01"))]}, {"mgrctl": {"only": ["rhel8_minion"]}})
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        self.assertEqual(self.gate()["missing_packages"]["5.1"], {"rhel8_minion": ["mgrctl"]})
+
+    def test_due_date_and_cutoff_are_per_release(self):
+        # 5.1 due 2026-12-10 (build of 2026-11-25 is fresh), 5.2 due 2026-12-01 (cutoff 2026-11-10: same build is fresh);
+        # a 5.2 build of 2026-11-15 is stale only against the 5.1 cutoff 2026-11-19
+        tickets = [jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51, duedate="2026-12-10"),
+                   jira_issue("MSQA-1062", SUMMARY_52, DESCRIPTION_52, duedate="2026-12-01")]
+        server = self.serve(tickets, PUBLISHED + ["/Maintenance:/47000/", "PullRequest:/9800:/SLES"],
+                            rpms={EL9: [("venv-salt-minion", epoch("2026-11-15"))],
+                                  "/Maintenance:/47000/SUSE_Updates_MultiLinuxManagerTools_EL-9_x86_64/": [("venv-salt-minion", epoch("2026-11-15"))]})
+        (self.expected_dir / "5.2.json").write_text(json.dumps({"packages": {"venv-salt-minion": {"only": ["rhel9_minion"]}}}))
+        self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062",
+                     *self.expected({"venv-salt-minion": {"only": ["rhel9_minion"]}}))
+        gate = self.gate()
+        self.assertEqual(gate["due_dates"], {"5.1": "2026-12-10", "5.2": "2026-12-01"})
+        self.assertTrue(gate["stale_packages"]["5.1"])
+        self.assertEqual(gate["stale_packages"]["5.2"], {})
+
+    def test_deb_staleness_is_declared_not_checked(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED)
+        self.run_job(server, "--jira", "MSQA-1061")
+        self.assertTrue(any("deb staleness not checked" in w for w in self.gate()["warnings"]))
 
     NOT_READY = DESCRIPTION_51.replace(
         "h2. Other", "|SLE 15-SP7|monitoring|NOT READY|SUSE:Maintenance:46932| |\nh2. Other")
@@ -292,6 +324,15 @@ class TestPackageGate(BvPrepareCase):
         self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
         self.assertEqual(self.gate()["not_ready_rows"], [])
         self.assertTrue(any("NOT READY" in w and "monitoring" in w for w in self.gate()["warnings"]))
+
+    def test_empty_non_blocking_entry_does_not_whitelist_everything(self):
+        result = self.gate_run({}, {}, tickets=[jira_issue("MSQA-1061", SUMMARY_51, self.NOT_READY)], non_blocking=["", "  "])
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+
+    def test_non_blocking_list_of_another_release_does_not_apply(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, self.NOT_READY)], PUBLISHED)
+        (self.expected_dir / "5.2.json").write_text(json.dumps({"packages": {}, "non_blocking": ["monitoring"]}))
+        self.assertEqual(self.run_job(server, "--jira", "MSQA-1061").returncode, EXIT_BLOCKED)
 
     def test_not_ready_row_in_the_ignored_salt_section_is_ignored(self):
         description = DESCRIPTION_51 + "|SLE 15-SP7|salt|NOT READY|SUSE:Maintenance:99999|\n"
@@ -330,7 +371,44 @@ class TestReport(BvPrepareCase):
         self.assertIn("broken", self.report())
 
 
+class TestDebKeys(unittest.TestCase):
+
+    def test_is_deb_over_every_target_key_of_the_node_tables(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import bv_prepare
+        from repository_versions import nodes_by_version
+        keys = {k for nodes in nodes_by_version.values() for part in nodes.values() for k in part}
+        self.assertEqual({k for k in keys if bv_prepare.is_deb(k)},
+                         {"debian13_minion", "raspios13_minion", "ubuntu2204_minion", "ubuntu2404_minion", "ubuntu2604_minion"})
+
+
 class TestBvPrepareBroken(BvPrepareCase):
+
+    def test_unexpected_exception_writes_a_broken_gate_and_fails(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED)
+        (self.expected_dir / "5.1.json").write_text("{not json")
+        result = self.run_job(server, "--jira", "MSQA-1061")
+        self.assertEqual(result.returncode, EXIT_BROKEN, result.stdout + result.stderr)
+        self.assertEqual(self.gate()["status"], "broken")
+        self.assertTrue(self.gate()["error"])
+        self.assertIn("broken", (self.out / "report.html").read_text())
+
+    def test_bad_jira_tokens_are_rejected_before_use(self):
+        server = self.serve([], [])
+        for token in ("MSQA-1; rm -rf /", "$(id)", "msqa-1", "MSQA-1=6.0", "MSQA-1\n--x"):
+            with self.subTest(token=token):
+                result = self.run_job(server, "--jira", token)
+                self.assertEqual(result.returncode, EXIT_BROKEN, result.stdout + result.stderr)
+                self.assertIn("jira", self.gate()["error"].lower())
+                self.assertEqual(server.hits, {})
+
+    def test_bad_recency_days_are_rejected(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED)
+        for value in ("0", "-5", "abc", "21; id", "100000", "1.5", ""):
+            with self.subTest(value=value):
+                result = self.run_job(server, "--jira", "MSQA-1061", "--recency-days", value)
+                self.assertEqual(result.returncode, EXIT_BROKEN, result.stdout + result.stderr)
+                self.assertIn("recency", self.gate()["error"].lower())
 
     def test_unreachable_jira_is_a_failure(self):
         server = self.serve([], [])

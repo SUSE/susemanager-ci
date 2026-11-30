@@ -8,16 +8,16 @@ Exit status (the Jenkins job maps it to the build result):
   0  green    SUCCESS
   10 blocked  UNSTABLE: an MI has no repository, a shared key differs between sles and micro, an expected
               package is missing or older than --recency-days before the due date, or a NOT READY row is not
-              on the non-blocking list (that one only warns)
+              on the non-blocking list (that one only warns, per release list)
   1  broken   FAILURE: Jira or IBS unreachable, bad ticket
 
-Expected packages: <expected-dir>/<release>.json, hand-maintained (no file = warning, packages not checked):
+Expected packages: <expected-dir>/<release>.json, hand-maintained (no file = blocked, listed in gate.json "blockers"):
   {"non_blocking": ["text of a NOT READY row that only warns"],
    "packages": {"<rpm base name>": {"tier": "required|watched",   # watched: only when some repo ships it
                                     "scope": "client|server|proxy",  # default client
                                     "only": ["glob of repo-set keys"], "except": ["glob"],
                                     "deb": "<name on debian/ubuntu/raspios targets>"}}}
-Targets are the keys of the Repository set. Build time = <time build=> of the repo's primary.xml(.gz).
+Targets are the keys of the Repository set plus the client minions of the node tables (no repo = missing). Build time = <time build=> of the repo's primary.xml(.gz).
 
 Same environment as hub_release_repositories.py: JIRA_API_TOKEN, JIRA_URL (and IBS_URL_PREFIX for a fake IBS).
 """
@@ -26,6 +26,7 @@ import fnmatch
 import gzip
 import html
 import json
+import re
 import sys
 import tempfile
 import urllib.error
@@ -35,10 +36,13 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import hub_release_repositories as hub
+from repository_versions import nodes_by_version
 from merge_hub_repositories import merge_with_conflicts
 
 EXIT_GREEN, EXIT_BLOCKED, EXIT_BROKEN = 0, 10, 1
 DIGITS = {"5.1": "51", "5.2": "52"}
+TOKEN_RE = re.compile(r"^[A-Z][A-Z0-9]+-\d+(=5\.[12])?$")
+MAX_RECENCY_DAYS = 365
 
 
 def build_repository_set(release: str, mi_ids: list[str], slfo_prs: list[str]) -> tuple[dict, list[str]]:
@@ -105,6 +109,7 @@ def scope_of(target: str) -> str:
 
 
 def is_deb(target: str) -> bool:
+    # shortcut: deb vs rpm by target name prefix; a new deb family needs its prefix here (test_is_deb_over_every_target_key pins the list)
     return target.startswith(("debian", "ubuntu", "raspios"))
 
 
@@ -116,10 +121,19 @@ def applies(spec: dict, target: str) -> bool:
     return not any(fnmatch.fnmatch(target, p) for p in spec.get("except", []))
 
 
-def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache: dict) -> tuple[dict, dict]:
+def expected_targets(release: str, repository_set: dict) -> list[str]:
+    """Targets the gate expects: keys of the Repository set plus the client minions of the node tables,
+    so a client target without any repository is reported instead of silently skipped."""
+    nodes = {key for variant in ("sles", "micro") for part in nodes_by_version[f"{DIGITS[release]}-{variant}"].values()
+             for key in part if key.endswith("_minion")}
+    return sorted(nodes | set(repository_set))
+
+
+def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache: dict,
+                 targets: list[str] | None = None) -> tuple[dict, dict]:
     """(missing, stale) per target. Required packages must be on every target they apply to;
     watched ones only when some repository of the set ships them."""
-    builds = {}
+    builds: dict[str, dict] = {target: {} for target in targets or []}
     for target, repos in repository_set.items():
         found: dict[str, int | None] = {}
         for url in repos.values():
@@ -141,7 +155,7 @@ def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache
             name = spec["deb"] if is_deb(target) and "deb" in spec else package
             if name not in found:
                 missing.setdefault(target, []).append(package)
-            elif cutoff and found[name] and found[name] < cutoff:
+            elif cutoff and found[name] and found[name] < cutoff:  # deb targets have no build time: never stale
                 stale.setdefault(target, []).append({
                     "package": package,
                     "build_time": datetime.fromtimestamp(found[name], timezone.utc).strftime("%Y-%m-%d")})
@@ -153,7 +167,17 @@ def load_expected(directory: Path, release: str) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
+def validate(args) -> None:
+    for value in args.jira:
+        if not TOKEN_RE.match(value):
+            raise SystemExit(f"bad --jira value {value!r}: expected KEY or KEY=5.1|5.2, like MSQA-1062")
+    if not re.fullmatch(r"[0-9]{1,4}", args.recency_days) or not 1 <= int(args.recency_days) <= MAX_RECENCY_DAYS:
+        raise SystemExit(f"bad recency_days {args.recency_days!r}: expected a whole number of days, 1 to {MAX_RECENCY_DAYS}")
+    args.recency_days = int(args.recency_days)
+
+
 def prepare(args, outdir: Path, sets: dict) -> dict:
+    validate(args)
     tickets = []
     for value in args.jira:
         key, override = hub.ticket_key(value)
@@ -162,43 +186,46 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
     if not any(plan.values()):
         raise SystemExit("no MI ids found in the ticket(s)")
     gate = {
-        "status": "green", "recency_days": args.recency_days,
-        "due_date": next((t["due_date"] for t in tickets if t["due_date"]), None),
+        "status": "green", "recency_days": args.recency_days, "due_dates": {},
         "tickets": [{k: t[k] for k in ("key", "release", "mi_ids", "slfo_prs", "not_ready")} for t in tickets],
         "missing": {}, "merge_warnings": {}, "missing_packages": {}, "stale_packages": {}, "warnings": [],
-        "not_ready_rows": [],
+        "blockers": [], "not_ready_rows": [],
     }
-    due = gate["due_date"]
-    cutoff = None
-    if due:
-        cutoff = int(datetime.combine(date.fromisoformat(due) - timedelta(days=args.recency_days),
-                                      datetime.min.time(), timezone.utc).timestamp())
-    else:
-        gate["warnings"].append("no due date on the ticket(s): staleness not checked")
     cache: dict = {}
-    non_blocking = set()
-    for release in plan:
-        non_blocking |= set((load_expected(Path(args.expected_dir), release) or {}).get("non_blocking", []))
-    for row in (r for t in tickets for r in t["not_ready_rows"]):
-        if any(word in row for word in non_blocking):
+    expected_by_release = {release: load_expected(Path(args.expected_dir), release) for release in plan}
+    for row_release, row in ((t["release"], r) for t in tickets for r in t["not_ready_rows"]):
+        non_blocking = [e.strip() for e in (expected_by_release.get(row_release) or {}).get("non_blocking", []) if e.strip()]
+        if any(entry in row for entry in non_blocking):
             gate["warnings"].append(f"NOT READY (non-blocking): {row}")
         else:
             gate["not_ready_rows"].append(row)
     for release, mis in plan.items():
-        slfo = [pr for t in tickets if t["release"] == release for pr in t["slfo_prs"]]
+        slfo = [pr for t in tickets for pr in t["slfo_prs"] if t["release"] == release]
         repository_set, conflicts = build_repository_set(release, mis, slfo)
         (outdir / f"hub-{release}-custom_repositories.json").write_text(
             json.dumps(repository_set, indent=2, sort_keys=True), encoding="utf-8")
         sets[release] = repository_set
         gate["missing"][release] = missing_mis(repository_set, mis)
         gate["merge_warnings"][release] = conflicts
-        expected = load_expected(Path(args.expected_dir), release)
+        # due date of the tickets of this release; a 5.1 set built from a 5.2 ticket only falls back to that ticket's
+        due = next((t["due_date"] for t in tickets if t["release"] == release and t["due_date"]),
+                   next((t["due_date"] for t in tickets if t["due_date"]), None))
+        gate["due_dates"][release] = due
+        cutoff = None
+        if due:
+            cutoff = int(datetime.combine(date.fromisoformat(due) - timedelta(days=args.recency_days),
+                                          datetime.min.time(), timezone.utc).timestamp())
+        else:
+            gate["warnings"].append(f"{release}: no due date on the ticket(s), staleness not checked")
+        expected = expected_by_release[release]
         if expected is None:
-            gate["warnings"].append(f"{release}: no expected-package file, packages not checked")
+            gate["blockers"].append(f"{release}: no expected-package file {Path(args.expected_dir) / (release + '.json')}, packages cannot be checked")
         gate["missing_packages"][release], gate["stale_packages"][release] = (
-            package_gate(repository_set, expected, cutoff, cache) if expected else ({}, {}))
+            package_gate(repository_set, expected, cutoff, cache, expected_targets(release, repository_set))
+            if expected else ({}, {}))
+    gate["warnings"].append("deb staleness not checked: debian/ubuntu/raspios repositories carry no build time (presence only)")
     if any(v for k in ("missing", "merge_warnings", "missing_packages", "stale_packages") for v in gate[k].values() if v) \
-            or gate["not_ready_rows"]:
+            or gate["not_ready_rows"] or gate["blockers"]:
         gate["status"] = "blocked"
     return gate
 
@@ -210,7 +237,7 @@ def render_report(gate: dict, sets: dict) -> str:
     if "error" in gate:
         out.append(f"<pre>{e(gate['error'])}</pre>")
     else:
-        out.append(f"<p>Due date: {e(gate['due_date'])}, recency: {e(gate['recency_days'])} days</p><h2>Tickets</h2><table border=1>"
+        out.append(f"<p>Due dates: {e(gate['due_dates'])}, recency: {e(gate['recency_days'])} days</p><h2>Tickets</h2><table border=1>"
                    "<tr><th>Ticket</th><th>Release</th><th>MIs</th><th>PR projects</th></tr>")
         out += [f"<tr><td>{e(t['key'])}</td><td>{e(t['release'])}</td><td>{e(', '.join(t['mi_ids']))}</td>"
                 f"<td>{e(', '.join(t['slfo_prs']))}</td></tr>" for t in gate["tickets"]]
@@ -219,6 +246,7 @@ def render_report(gate: dict, sets: dict) -> str:
             out.append(f"<h2>{e(release)}</h2><h3>Gate</h3><ul>")
             for label, per_target in (("missing", gate["missing_packages"][release]), ("stale", gate["stale_packages"][release])):
                 out += [f"<li>{label} on {e(target)}: {e(json.dumps(items))}</li>" for target, items in per_target.items()]
+            out += [f"<li>blocker: {e(b)}</li>" for b in gate["blockers"] if b.startswith(release)]
             out += [f"<li>MI without repository: {e(mi)}</li>" for mi in gate["missing"][release]]
             out += [f"<li>merge warning: {e(w)}</li>" for w in gate["merge_warnings"][release]]
             out.append("</ul><h3>Repository set</h3><table border=1><tr><th>Target</th><th>Key</th><th>URL</th></tr>")
@@ -233,7 +261,7 @@ def render_report(gate: dict, sets: dict) -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jira", nargs="+", required=True, metavar="KEY[=REL]", help="one or two release tickets")
-    parser.add_argument("--recency-days", type=int, default=21, help="recorded in gate.json (default %(default)s)")
+    parser.add_argument("--recency-days", default="21", help="recorded in gate.json (default %(default)s)")
     parser.add_argument("--expected-dir", default=str(Path(__file__).resolve().parent / "expected_packages"),
                         help="directory with <release>.json, the hand-maintained expected packages (default %(default)s)")
     parser.add_argument("--outdir", default="bv-prepare")
@@ -247,6 +275,8 @@ def main(argv=None) -> int:
         gate = prepare(args, outdir, sets)
     except SystemExit as e:
         gate = {"status": "broken", "error": str(e.code)}
+    except Exception as e:  # noqa: BLE001 - n8n reads gate.json also for FAILURE builds
+        gate = {"status": "broken", "error": f"{type(e).__name__}: {e}"}
     (outdir / "gate.json").write_text(json.dumps(gate, indent=2, sort_keys=True), encoding="utf-8")
     (outdir / "report.html").write_text(render_report(gate, sets), encoding="utf-8")
     print(f"bv-prepare: gate {gate['status']}" + (f": {gate['error']}" if "error" in gate else ""))
