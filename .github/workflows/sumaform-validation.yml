@@ -66,139 +66,91 @@ jobs:
           ln -sfn ../backend_modules/null modules/backend
           mkdir -p ~/.ssh && touch ~/.ssh/id_ed25519
 
+      - name: Start a stub z/VM connector for the feilong provider
+        run: |
+          # The feilong provider contacts its connector when configured (also for 'plan'), but
+          # feilong.mgr.suse.de is not reachable from GitHub: serve the version check it does
+          stub_dir="$RUNNER_TEMP/feilong-stub"
+          mkdir -p "$stub_dir"
+          echo '{"overallRC": 0, "rc": 0, "rs": 0, "errmsg": "", "modID": 0, "output": {"version": "1.0.0", "api_version": "1.0", "max_version": "1.0", "min_version": "1.0"}}' > "$stub_dir/index.html"
+          nohup python3 -m http.server 8080 --bind 127.0.0.1 --directory "$stub_dir" > "$RUNNER_TEMP/feilong-stub.log" 2>&1 &
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/
+
+      - name: Validate all configurations against sumaform
+        run: |
+          # Validation script maintained in sumaform (uyuni-project/sumaform#2391), also run on sumaform pull requests
+          script=sumaform/.github/workflows/ci-validation/susemanager-ci-validation
+          if [ ! -x "$script" ]; then
+            echo "::warning::$script not found in sumaform master, skipping"
+            exit 0
+          fi
+          "$script" .
+
       - name: Test TFVars Generation & Validation
         run: |
           export PYTHONPATH=$PYTHONPATH:$PWD/jenkins_pipelines/scripts
           SCRIPT_PATH="jenkins_pipelines/scripts/tf_vars_generator/prepare_tfvars.py"
           TEMPLATE_TF="terracumber_config/tf_files/templates/build-validation-single-provider.tf"
-          
-          # --- DEBUG: Verify Sumaform Checkout ---
-          echo "::group::Debug: Verify Sumaform Directory"
-          ls -F sumaform/
-          if [ ! -d "sumaform/modules" ]; then
-            echo "::error::sumaform/modules directory missing! Checkout failed?"
-            exit 1
-          fi
+          # The variable definitions used by the build validation pipeline
+          VARIABLES_TF="terracumber_config/tf_files/variables/build-validation-variables.tf"
+          LOCATION_VARS="terracumber_config/tf_files/tfvars/location.tfvars"
+          # Secrets are not part of the tfvars; an empty z/VM token skips the feilong authentication
+          PLAN_ARGS=(-input=false -no-color -var SCC_USER=u -var SCC_PASSWORD=p -var ZVM_ADMIN_TOKEN=)
+          failed=0
+
+          # Prepare the execution environment inside 'sumaform' directory
+          #    This is required because the modules (source = "./modules/base") exist there.
+          cp "$TEMPLATE_TF" sumaform/main.tf
+          cp "$VARIABLES_TF" sumaform/variables.tf
+          # Point the feilong provider to the stub connector
+          cat <<EOF > sumaform/feilong_override.tf
+          provider "feilong" {
+            connector = "http://127.0.0.1:8080"
+          }
+          EOF
+
+          echo "::group::Init and validate the build validation template"
+          (cd sumaform && tofu init -input=false && tofu validate)
           echo "::endgroup::"
-          
+
           # --- Personal BV ---
           echo "::group::Test 1: Generate Personal BV Configuration"
-          
-          # Generate the tfvars file in the current directory
           python3 $SCRIPT_PATH \
             --env-file "terracumber_config/tf_files/personal/environment.tfvars" \
             --inject "CUCUMBER_GITREPO=test" \
             --inject "CUCUMBER_BRANCH=test" \
             --user "apprentice" \
-            --output "personal_generated.tfvars" \
+            --output "sumaform/personal_generated.tfvars" \
             --minion1 "sles15sp4_minion" \
             --product-version "5.1-released" \
             --base-os "slmicro61o" \
-            --merge-files "terracumber_config/tf_files/tfvars/location.tfvars"
-          
-          # Prepare the execution environment inside 'sumaform' directory
-          #    This is required because the modules (source = "./modules/base") exist there.
-          cp $TEMPLATE_TF sumaform/main.tf
-          
-          mv personal_generated.tfvars sumaform/
-          
-          # Create dummy variables to satisfy TF requirements
-          cat <<EOF > sumaform/variables.tf
-          variable "ENVIRONMENT_CONFIGURATION" {}
-          variable "BASE_CONFIGURATIONS" {}
-          variable "PLATFORM_LOCATION_CONFIGURATION" {}
-          variable "LOCATION" {}
-          variable "SCC_USER" { default="u" }
-          variable "SCC_PASSWORD" { default="p" }
-          variable "SCC_PTF_USER" { default="" }
-          variable "SCC_PTF_PASSWORD" { default="" }
-          variable "ZVM_ADMIN_TOKEN" { default="" }
-          variable "S390_LOCAL_USER" { default="" }
-          variable "GIT_USER" { default="" }
-          variable "GIT_PASSWORD" { default="" }
-          variable "SERVER_CONTAINER_REGISTRY" { default="" }
-          variable "PROXY_CONTAINER_REGISTRY" { default="" }
-          variable "SERVER_CONTAINER_IMAGE" { default="" }
-          variable "SERVER_ADDITIONAL_REPOS" { default={} }
-          variable "PROXY_ADDITIONAL_REPOS" { default={} }
-          variable "SERVER_ADDITIONAL_REPOS_TRANSACTIONAL" { default={} }
-          variable "SERVER_ADDITIONAL_REPOS_NON_TRANSACTIONAL" { default={} }
-          variable "PROXY_ADDITIONAL_REPOS_TRANSACTIONAL" { default={} }
-          variable "PROXY_ADDITIONAL_REPOS_NON_TRANSACTIONAL" { default={} }
-          variable "BASE_OS" { default="" }
-          variable "PRODUCT_VERSION" { default="" }
-          variable "CUCUMBER_GITREPO" {}
-          variable "CUCUMBER_BRANCH" {}
-          variable HYPERVISOR_PRIVATE_SSH_KEY_PATH { default="" }
-          variable CONTROLLER_PRIVATE_SSH_KEY_PATH { default="" }
-          variable CONTROLLER_PUBLIC_SSH_KEY_PATH { default="" }
-          EOF
-        
-          # Run Tofu inside the sumaform directory
-          cd sumaform
-          
-          tofu init -input=false
-          tofu validate
-          tofu plan -var-file="personal_generated.tfvars" -no-color > /dev/null && echo "Personal BV Plan: OK" || echo "Personal BV Plan: FAILED"
-          
-          # Clean up for next test
-          rm main.tf variables.tf personal_generated.tfvars
-          cd ..
+            --merge-files "$LOCATION_VARS"
+
+          if (cd sumaform && tofu plan -var-file="personal_generated.tfvars" "${PLAN_ARGS[@]}" > /dev/null); then
+            echo "Personal BV Plan: OK"
+          else
+            echo "::error::Personal BV Plan: FAILED"
+            failed=1
+          fi
           echo "::endgroup::"
-          
-          # --- TEST 2: Static BV ---
+
+          # --- Static BV ---
           echo "::group::Test 2: Validate Static TFVars (MLM 5.1 Micro)"
           STATIC_VARS="terracumber_config/tf_files/tfvars/build-validation-tfvars/mlm51_micro_build_validation_prg.tfvars"
-          LOCATION_VARS="terracumber_config/tf_files/tfvars/location.tfvars"
-          
-          # Generate/Clean
           python3 $SCRIPT_PATH \
-            --output "static_merged.tfvars" \
+            --output "sumaform/static_merged.tfvars" \
             --merge-files "$STATIC_VARS" "$LOCATION_VARS" \
             --inject "CUCUMBER_GITREPO=test" \
             --inject "CUCUMBER_BRANCH=test" \
             --clean \
             --keep-resources "sles15sp4_minion"
-          
-          # Move to sumaform dir
-          mv static_merged.tfvars sumaform/
-          # (Note: main.tf template must be copied again if it was cleaned up, or reused)
-          cp $TEMPLATE_TF sumaform/main.tf
-          # (Re-create variables.tf if deleted, or assume it persists if not cleaned. Re-creating is safer)
-          cat <<EOF > sumaform/variables.tf
-          variable "ENVIRONMENT_CONFIGURATION" {}
-          variable "BASE_CONFIGURATIONS" {}
-          variable "PLATFORM_LOCATION_CONFIGURATION" {}
-          variable "LOCATION" {}
-          variable "SCC_USER" { default="u" }
-          variable "SCC_PASSWORD" { default="p" }
-          variable "SCC_PTF_USER" { default="" }
-          variable "SCC_PTF_PASSWORD" { default="" }
-          variable "ZVM_ADMIN_TOKEN" { default="" }
-          variable "S390_LOCAL_USER" { default="" }
-          variable "GIT_USER" { default="" }
-          variable "GIT_PASSWORD" { default="" }
-          variable "SERVER_CONTAINER_REGISTRY" { default="" }
-          variable "PROXY_CONTAINER_REGISTRY" { default="" }
-          variable "SERVER_CONTAINER_IMAGE" { default="" }
-          variable "SERVER_ADDITIONAL_REPOS" { default={} }
-          variable "PROXY_ADDITIONAL_REPOS" { default={} }
-          variable "SERVER_ADDITIONAL_REPOS_TRANSACTIONAL" { default={} }
-          variable "SERVER_ADDITIONAL_REPOS_NON_TRANSACTIONAL" { default={} }
-          variable "PROXY_ADDITIONAL_REPOS_TRANSACTIONAL" { default={} }
-          variable "PROXY_ADDITIONAL_REPOS_NON_TRANSACTIONAL" { default={} }
-          variable "BASE_OS" { default="" }
-          variable "PRODUCT_VERSION" { default="" }
-          variable "CUCUMBER_GITREPO" {}
-          variable "CUCUMBER_BRANCH" {}
-          variable HYPERVISOR_PRIVATE_SSH_KEY_PATH { default="" }
-          variable CONTROLLER_PRIVATE_SSH_KEY_PATH { default="" }
-          variable CONTROLLER_PUBLIC_SSH_KEY_PATH { default="" }
-          EOF
-          
-          # Run Tofu
-          cd sumaform
 
-          tofu plan -var-file="static_merged.tfvars" -no-color > /dev/null && echo "Static BV Plan: OK" || echo "Static BV Plan: FAILED"
-          cd ..
+          if (cd sumaform && tofu plan -var-file="static_merged.tfvars" "${PLAN_ARGS[@]}" > /dev/null); then
+            echo "Static BV Plan: OK"
+          else
+            echo "::error::Static BV Plan: FAILED"
+            failed=1
+          fi
           echo "::endgroup::"
+
+          exit $failed
