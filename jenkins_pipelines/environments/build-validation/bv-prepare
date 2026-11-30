@@ -28,7 +28,14 @@ node('jenkins-agent') {
                     python3 bv_prepare.py --jira $BV_JIRA_TICKETS --recency-days "$BV_RECENCY_DAYS" --outdir "$WORKSPACE/bv-prepare"
                 ''')
             }
-            archiveArtifacts artifacts: 'bv-prepare/*.json', allowEmptyArchive: true
+            archiveArtifacts artifacts: 'bv-prepare/*.json, bv-prepare/report.html', allowEmptyArchive: true
+            publishHTML(target: [
+                    allowMissing         : true,
+                    alwaysLinkToLastBuild: false,
+                    keepAll              : true,
+                    reportDir            : 'bv-prepare',
+                    reportFiles          : 'report.html',
+                    reportName           : 'BV Prepare Report'])
             if (status == 10) {
                 currentBuild.result = 'UNSTABLE'
             } else if (status != 0) {

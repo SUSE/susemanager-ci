@@ -299,6 +299,37 @@ class TestPackageGate(BvPrepareCase):
         self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
 
 
+class TestReport(BvPrepareCase):
+    """report.html is the page the Jenkins job publishes on the build."""
+
+    def report(self):
+        return (self.out / "report.html").read_text()
+
+    def test_report_shows_mis_prs_repository_set_and_gate(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51),
+                             jira_issue("MSQA-1062", SUMMARY_52, DESCRIPTION_52)], PUBLISHED + ["/Maintenance:/47000/", "PullRequest:/9800:/SLES"])
+        result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062",
+                              *self.expected({"venv-salt-minion": {"only": ["rhel9_minion"]}}))
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        page = self.report()
+        for text in ("MSQA-1061", "MSQA-1062", "46932", "47000", "9672", "9800", "2026-12-10", "rhel9_minion",
+                     "/Maintenance:/46932/SUSE_Updates_MultiLinuxManagerTools_EL-9_x86_64", "blocked", "venv-salt-minion"):
+            self.assertIn(text, page)
+
+    def test_report_escapes_jira_text(self):
+        description = DESCRIPTION_51.replace(
+            "h2. Other", "|SLE 15-SP7|<script>alert(1)</script>|NOT READY|SUSE:Maintenance:46932| |\nh2. Other")
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, description)], PUBLISHED)
+        self.run_job(server, "--jira", "MSQA-1061")
+        self.assertNotIn("<script>", self.report())
+        self.assertIn("&lt;script&gt;", self.report())
+
+    def test_report_exists_when_the_run_is_broken(self):
+        server = self.serve([], [])
+        self.run_job(server, "--jira", "MSQA-1")
+        self.assertIn("broken", self.report())
+
+
 class TestBvPrepareBroken(BvPrepareCase):
 
     def test_unreachable_jira_is_a_failure(self):
