@@ -12,9 +12,15 @@ Exit status (the Jenkins job maps it to the build result):
 Same environment as hub_release_repositories.py: JIRA_API_TOKEN, JIRA_URL (and IBS_URL_PREFIX for a fake IBS).
 """
 import argparse
+import fnmatch
+import gzip
 import json
 import sys
 import tempfile
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import hub_release_repositories as hub
@@ -38,6 +44,104 @@ def missing_mis(repository_set: dict, mi_ids: list[str]) -> list[str]:
     return [mi for mi in mi_ids if not any(k == mi or k.startswith(f"{mi}_") for k in keys)]
 
 
+def fetch(url: str) -> bytes | None:
+    """Body of a URL, None on 404 (not published), SystemExit when the mirror cannot be reached."""
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response:
+            return response.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise SystemExit(f"IBS answered HTTP {e.code} for {url}")
+    except urllib.error.URLError as e:
+        raise SystemExit(f"Cannot reach IBS at {url}: {e.reason}")
+
+
+def local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def repo_builds(url: str, deb: bool) -> dict[str, int | None]:
+    """Package name -> newest RPM build time (epoch) of one repository. Debian repos carry no build time (None)."""
+    url = url.rstrip("/") + "/"
+    if deb:
+        body = fetch(url + "Packages")
+        names = [line[9:].strip() for line in (body or b"").decode().splitlines() if line.startswith("Package:")]
+        return dict.fromkeys(names)
+    repomd = fetch(url + "repodata/repomd.xml")
+    if not repomd:
+        return {}
+    href = next((loc.get("href") for data in ET.fromstring(repomd) if data.get("type") == "primary"
+                 for loc in data if local(loc.tag) == "location"), None)
+    body = fetch(url + href) if href else None
+    if not body:
+        return {}
+    if href.endswith(".gz"):
+        body = gzip.decompress(body)
+    elif not href.endswith(".xml"):
+        # ponytail: .zst primary files (createrepo_c default on newer mirrors) need a decoder, add when a mirror serves them
+        raise SystemExit(f"unsupported primary metadata format {href} in {url}")
+    builds: dict[str, int | None] = {}
+    for pkg in ET.fromstring(body):
+        name = next(c.text for c in pkg if local(c.tag) == "name")
+        built = int(next(c.get("build") for c in pkg if local(c.tag) == "time"))
+        builds[name] = max(built, builds.get(name, 0))
+    return builds
+
+
+def scope_of(target: str) -> str:
+    return "server" if target.startswith("server") else "proxy" if target.startswith("proxy") else "client"
+
+
+def is_deb(target: str) -> bool:
+    return target.startswith(("debian", "ubuntu", "raspios"))
+
+
+def applies(spec: dict, target: str) -> bool:
+    if scope_of(target) != spec.get("scope", "client"):
+        return False
+    if "only" in spec and not any(fnmatch.fnmatch(target, p) for p in spec["only"]):
+        return False
+    return not any(fnmatch.fnmatch(target, p) for p in spec.get("except", []))
+
+
+def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache: dict) -> tuple[dict, dict]:
+    """(missing, stale) per target. Required packages must be on every target they apply to;
+    watched ones only when some repository of the set ships them."""
+    builds = {}
+    for target, repos in repository_set.items():
+        found: dict[str, int | None] = {}
+        for url in repos.values():
+            key = (url, is_deb(target))
+            if key not in cache:
+                cache[key] = repo_builds(*key)
+            for name, built in cache[key].items():
+                found[name] = max(built, found.get(name) or 0) if built else found.get(name)
+        builds[target] = found
+    shipped = {name for found in builds.values() for name in found}
+    missing: dict[str, list[str]] = {}
+    stale: dict[str, list[dict]] = {}
+    for package, spec in expected.get("packages", {}).items():
+        if spec.get("tier", "required") == "watched" and package not in shipped and spec.get("deb", package) not in shipped:
+            continue
+        for target, found in builds.items():
+            if not applies(spec, target):
+                continue
+            name = spec["deb"] if is_deb(target) and "deb" in spec else package
+            if name not in found:
+                missing.setdefault(target, []).append(package)
+            elif cutoff and found[name] and found[name] < cutoff:
+                stale.setdefault(target, []).append({
+                    "package": package,
+                    "build_time": datetime.fromtimestamp(found[name], timezone.utc).strftime("%Y-%m-%d")})
+    return missing, stale
+
+
+def load_expected(directory: Path, release: str) -> dict | None:
+    path = directory / f"{release}.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
 def prepare(args, outdir: Path) -> dict:
     tickets = []
     for value in args.jira:
@@ -50,8 +154,16 @@ def prepare(args, outdir: Path) -> dict:
         "status": "green", "recency_days": args.recency_days,
         "due_date": next((t["due_date"] for t in tickets if t["due_date"]), None),
         "tickets": [{k: t[k] for k in ("key", "release", "mi_ids", "slfo_prs", "not_ready")} for t in tickets],
-        "missing": {}, "merge_warnings": {},
+        "missing": {}, "merge_warnings": {}, "missing_packages": {}, "stale_packages": {}, "warnings": [],
     }
+    due = gate["due_date"]
+    cutoff = None
+    if due:
+        cutoff = int(datetime.combine(date.fromisoformat(due) - timedelta(days=args.recency_days),
+                                      datetime.min.time(), timezone.utc).timestamp())
+    else:
+        gate["warnings"].append("no due date on the ticket(s): staleness not checked")
+    cache: dict = {}
     for release, mis in plan.items():
         slfo = [pr for t in tickets if t["release"] == release for pr in t["slfo_prs"]]
         repository_set, conflicts = build_repository_set(release, mis, slfo)
@@ -59,7 +171,12 @@ def prepare(args, outdir: Path) -> dict:
             json.dumps(repository_set, indent=2, sort_keys=True), encoding="utf-8")
         gate["missing"][release] = missing_mis(repository_set, mis)
         gate["merge_warnings"][release] = conflicts
-    if any(gate["missing"].values()) or any(gate["merge_warnings"].values()):
+        expected = load_expected(Path(args.expected_dir), release)
+        if expected is None:
+            gate["warnings"].append(f"{release}: no expected-package file, packages not checked")
+        gate["missing_packages"][release], gate["stale_packages"][release] = (
+            package_gate(repository_set, expected, cutoff, cache) if expected else ({}, {}))
+    if any(v for k in ("missing", "merge_warnings", "missing_packages", "stale_packages") for v in gate[k].values() if v):
         gate["status"] = "blocked"
     return gate
 
@@ -68,6 +185,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jira", nargs="+", required=True, metavar="KEY[=REL]", help="one or two release tickets")
     parser.add_argument("--recency-days", type=int, default=21, help="recorded in gate.json (default %(default)s)")
+    parser.add_argument("--expected-dir", default=str(Path(__file__).resolve().parent / "expected_packages"),
+                        help="directory with <release>.json, the hand-maintained expected packages (default %(default)s)")
     parser.add_argument("--outdir", default="bv-prepare")
     args = parser.parse_args(argv)
     if len(args.jira) > 2:

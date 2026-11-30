@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -30,9 +31,10 @@ h2. Other classic salt packages
 class FakeServer(ThreadingHTTPServer):
     """Jira (/rest/api/2/issue/KEY) and IBS (any other path) on one port."""
 
-    def __init__(self, tickets, published, flip=None):
+    def __init__(self, tickets, published, flip=None, rpms=None):
         super().__init__(("127.0.0.1", 0), self.Handler)
         self.tickets, self.published, self.flip = tickets, published, flip
+        self.rpms = rpms or {}  # repo path fragment -> [(package name, build time as epoch seconds)]
         self.hits = {}
         self.lock = threading.Lock()
         threading.Thread(target=self.serve_forever, daemon=True).start()
@@ -58,6 +60,11 @@ class FakeServer(ThreadingHTTPServer):
                 if ticket is None:
                     return self.reply(404)
                 return self.reply(200, json.dumps(ticket).encode())
+            for fragment, packages in srv.rpms.items():
+                if fragment in path and path.endswith("/repodata/repomd.xml"):
+                    return self.reply(200, REPOMD.encode())
+                if fragment in path and path.endswith("/repodata/primary.xml"):
+                    return self.reply(200, primary_xml(packages).encode())
             with srv.lock:
                 srv.hits[path] = srv.hits.get(path, 0) + 1
                 nth = srv.hits[path]
@@ -70,6 +77,19 @@ class FakeServer(ThreadingHTTPServer):
             if any(fragment in path for fragment in srv.published):
                 return self.reply(200)
             self.reply(404)
+
+
+REPOMD = ('<repomd xmlns="http://linux.duke.edu/metadata/repo"><data type="primary">'
+          '<location href="repodata/primary.xml"/></data></repomd>')
+
+
+def primary_xml(packages):
+    rows = "".join(f'<package type="rpm"><name>{n}</name><time file="1" build="{t}"/></package>' for n, t in packages)
+    return f'<metadata xmlns="http://linux.duke.edu/metadata/common">{rows}</metadata>'
+
+
+def epoch(day):
+    return int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp())
 
 
 def jira_issue(key, summary, description, duedate="2026-12-10"):
@@ -90,11 +110,18 @@ class BvPrepareCase(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT), *args, "--outdir", str(self.out)],
                               cwd=self.tmp.name, env=env, capture_output=True, text=True, timeout=300)
 
-    def serve(self, tickets, published, flip=None):
-        server = FakeServer({t["key"]: t for t in tickets}, published, flip)
+    def serve(self, tickets, published, flip=None, rpms=None):
+        server = FakeServer({t["key"]: t for t in tickets}, published, flip, rpms)
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         return server
+
+    def expected(self, packages, **extra):
+        """Writes the expected-package file of 5.1 and returns the args that point the job at it."""
+        directory = Path(self.tmp.name) / "expected"
+        directory.mkdir(exist_ok=True)
+        (directory / "5.1.json").write_text(json.dumps({"packages": packages, **extra}))
+        return ["--expected-dir", str(directory)]
 
     def gate(self):
         return json.loads((self.out / "gate.json").read_text())
@@ -141,6 +168,53 @@ class TestBvPrepare(BvPrepareCase):
         self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
         self.assertIn("sles15sp4_minion", self.gate()["merge_warnings"]["5.1"])
         self.assertTrue((self.out / "hub-5.1-custom_repositories.json").exists())
+
+
+EL9 = "/Maintenance:/46932/SUSE_Updates_MultiLinuxManagerTools_EL-9_x86_64/"
+PUBLISHED = ["/Maintenance:/46932/", "PullRequest:/9672:/SLES"]
+
+
+class TestPackageGate(BvPrepareCase):
+    """Due date of the fake ticket is 2026-12-10, recency_days 21: a build older than 2026-11-19 is stale."""
+
+    def gate_run(self, rpms, packages, *extra, tickets=None, **extra_file):
+        server = self.serve(tickets or [jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED, rpms=rpms)
+        return self.run_job(server, "--jira", "MSQA-1061", *extra, *self.expected(packages, **extra_file))
+
+    def test_expected_package_present_and_fresh_is_green(self):
+        result = self.gate_run({EL9: [("venv-salt-minion", epoch("2026-12-01"))]},
+                               {"venv-salt-minion": {"only": ["rhel9_minion"]}})
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+        self.assertEqual(self.gate()["missing_packages"], {"5.1": {}})
+
+    def test_missing_expected_package_blocks_and_is_listed_per_component(self):
+        result = self.gate_run({EL9: [("spacecmd", epoch("2026-12-01"))]},
+                               {"venv-salt-minion": {"only": ["rhel9_minion"]}})
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        self.assertEqual(self.gate()["status"], "blocked")
+        self.assertEqual(self.gate()["missing_packages"], {"5.1": {"rhel9_minion": ["venv-salt-minion"]}})
+
+    def test_package_name_must_match_exactly(self):
+        result = self.gate_run({EL9: [("venv-salt-minion-lang", epoch("2026-12-01"))]},
+                               {"venv-salt-minion": {"only": ["rhel9_minion"]}})
+        self.assertEqual(result.returncode, EXIT_BLOCKED)
+
+    def test_stale_package_blocks_and_is_listed_per_component(self):
+        result = self.gate_run({EL9: [("venv-salt-minion", epoch("2026-11-01"))]},
+                               {"venv-salt-minion": {"only": ["rhel9_minion"]}})
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        stale = self.gate()["stale_packages"]["5.1"]["rhel9_minion"]
+        self.assertEqual([s["package"] for s in stale], ["venv-salt-minion"])
+
+    def test_recency_days_is_configurable(self):
+        rpms = {EL9: [("venv-salt-minion", epoch("2026-11-01"))]}
+        packages = {"venv-salt-minion": {"only": ["rhel9_minion"]}}
+        self.assertEqual(self.gate_run(rpms, packages, "--recency-days", "60").returncode, EXIT_GREEN)
+
+    def test_newest_build_counts_not_the_oldest(self):
+        rpms = {EL9: [("venv-salt-minion", epoch("2026-01-01")), ("venv-salt-minion", epoch("2026-12-01"))]}
+        result = self.gate_run(rpms, {"venv-salt-minion": {"only": ["rhel9_minion"]}})
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
 
 
 class TestBvPrepareBroken(BvPrepareCase):
