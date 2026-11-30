@@ -19,28 +19,30 @@ node('jenkins-agent') {
     }
 
     stage('Prepare') {
+        def status
         withCredentials([string(credentialsId: 'jira-api-token', variable: 'JIRA_API_TOKEN')]) {
             // exit 10 is a blocked gate, anything else non-zero is a broken run
             // params go through the environment, never into the shell text
-            def status = withEnv(["BV_JIRA_TICKETS=${params.jira_tickets}", "BV_RECENCY_DAYS=${params.recency_days}"]) {
+            status = withEnv(["BV_JIRA_TICKETS=${params.jira_tickets}", "BV_RECENCY_DAYS=${params.recency_days}"]) {
                 sh(returnStatus: true, script: '''
                     cd jenkins_pipelines/scripts/json_generator
                     python3 bv_prepare.py --jira $BV_JIRA_TICKETS --recency-days "$BV_RECENCY_DAYS" --outdir "$WORKSPACE/bv-prepare"
                 ''')
             }
-            archiveArtifacts artifacts: 'bv-prepare/*.json, bv-prepare/report.html', allowEmptyArchive: true
-            publishHTML(target: [
-                    allowMissing         : true,
-                    alwaysLinkToLastBuild: false,
-                    keepAll              : true,
-                    reportDir            : 'bv-prepare',
-                    reportFiles          : 'report.html',
-                    reportName           : 'BV Prepare Report'])
-            if (status == 10) {
-                currentBuild.result = 'UNSTABLE'
-            } else if (status != 0) {
-                error("bv-prepare failed with exit status ${status}")
-            }
+        }
+        // outside withCredentials: no secret is in scope while the report is published
+        archiveArtifacts artifacts: 'bv-prepare/*.json, bv-prepare/report.html', allowEmptyArchive: true
+        publishHTML(target: [
+                allowMissing         : true,
+                alwaysLinkToLastBuild: false,
+                keepAll              : true,
+                reportDir            : 'bv-prepare',
+                reportFiles          : 'report.html',
+                reportName           : 'BV Prepare Report'])
+        if (status == 10) {
+            currentBuild.result = 'UNSTABLE'
+        } else if (status != 0) {
+            error("bv-prepare failed with exit status ${status}")
         }
     }
 }
