@@ -13,8 +13,9 @@ from urllib3.util.retry import Retry
 from ibs_osc_client import IbsOscClient
 from repository_versions import VersionNodes, nodes_by_version
 
-IBS_MAINTENANCE_URL_PREFIX: str = 'http://download.suse.de/ibs/SUSE:/Maintenance:/'
-IBS_URL_PREFIX: str = 'http://download.suse.de/ibs/SUSE:'
+# IBS_URL_PREFIX in the environment points the generator at another IBS (the bv-prepare tests use a fake one)
+IBS_URL_PREFIX: str = os.environ.get('IBS_URL_PREFIX', 'http://download.suse.de/ibs/SUSE:')
+IBS_MAINTENANCE_URL_PREFIX: str = f'{IBS_URL_PREFIX}/Maintenance:/'
 JSON_OUTPUT_FILE_NAME: str = 'custom_repositories.json'
 
 SLE16_CLIENT_TOOLS_REPO_NAME: str = 'sles16_client_tools'
@@ -509,14 +510,14 @@ def find_valid_repos(mi_ids: set[str], version: str, slfo_pull_request_ids: list
     tasks = []
     for node, repositories in dynamic_nodes.items():
         for mi_id in mi_ids:
-            for repo in repositories:
+            for repo in sorted(repositories):
                 tasks.append((node, mi_id, repo))
 
     logging.info(f"Checking {len(tasks)} repository URLs in parallel (max_workers={max_workers})")
 
     # Execute HTTP requests in parallel
     lock = threading.Lock()
-    found_count = 0
+    found: dict[tuple[str, str, str], str] = {}
     unanswered: list[tuple[str, str]] = []
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
@@ -534,13 +535,19 @@ def find_valid_repos(mi_ids: set[str], version: str, slfo_pull_request_ids: list
                 if repo_url:
                     # Thread-safe update
                     with lock:
-                        update_custom_repositories(custom_repositories, node, mi_id, repo_url)
-                        found_count += 1
+                        found[(node, mi_id, repo)] = repo_url
             except Exception as exc:
                 with lock:
                     unanswered.append((f"{mi_id}{repo}", str(exc)))
 
     abort_on_unanswered_checks(unanswered)
+
+    # applied in task order, not completion order: the _1, _2 suffixes of the keys must not depend on
+    # which request answered first, or two runs of the same input would differ
+    for task in tasks:
+        if task in found:
+            update_custom_repositories(custom_repositories, task[0], task[1], found[task])
+    found_count = len(found)
 
     if slfo_pull_request_ids:
         if not supports_slfo_pull_request(version):
