@@ -1,0 +1,36 @@
+#!/usr/bin/env groovy
+
+// Reads the Jira release ticket(s), builds the merged Repository set per version and runs the package gate.
+// SUCCESS = green gate, UNSTABLE = blocked (missing package or merge warning), FAILURE = broken (Jira/IBS unreachable, bad ticket).
+node('jenkins-agent') {
+    properties([
+        buildDiscarder(logRotator(numToKeepStr: '20', artifactNumToKeepStr: '20')),
+        parameters([
+            string(name: 'jira_tickets', defaultValue: '', description: 'One or two Jira release tickets, KEY[=REL] separated by spaces (e.g. MSQA-1061 MSQA-1062)'),
+            string(name: 'recency_days', defaultValue: '21', description: 'Days a package build may be older than the Jira due date'),
+            string(name: 'susemanager_ci_gitrepo', defaultValue: 'https://github.com/SUSE/susemanager-ci.git', description: 'susemanager-ci Git Repository'),
+            string(name: 'susemanager_ci_ref', defaultValue: 'master', description: 'susemanager-ci Git reference (branch, tag...)')
+        ])
+    ])
+
+    stage('Checkout') {
+        deleteDir()
+        git url: params.susemanager_ci_gitrepo, branch: params.susemanager_ci_ref
+    }
+
+    stage('Prepare') {
+        withCredentials([string(credentialsId: 'jira-api-token', variable: 'JIRA_API_TOKEN')]) {
+            // exit 10 is a blocked gate, anything else non-zero is a broken run
+            def status = sh(returnStatus: true, script: """
+                cd jenkins_pipelines/scripts/json_generator
+                python3 bv_prepare.py --jira ${params.jira_tickets} --recency-days ${params.recency_days} --outdir ${WORKSPACE}/bv-prepare
+            """)
+            archiveArtifacts artifacts: 'bv-prepare/*.json', allowEmptyArchive: true
+            if (status == 10) {
+                currentBuild.result = 'UNSTABLE'
+            } else if (status != 0) {
+                error("bv-prepare failed with exit status ${status}")
+            }
+        }
+    }
+}

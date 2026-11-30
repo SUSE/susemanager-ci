@@ -13,19 +13,26 @@ SPLIT_KEYS = ("server", "proxy")
 
 
 def merge(sles: dict, micro: dict) -> dict:
+    return merge_with_conflicts(sles, micro)[0]
+
+
+def merge_with_conflicts(sles: dict, micro: dict) -> tuple[dict, list[str]]:
+    """merge() plus the shared keys that differ between the two runs (the micro one is kept)."""
+    conflicts: list[str] = []
     merged = {k: v for k, v in sles.items() if k not in SPLIT_KEYS}
     for key, repos in micro.items():
         if key in SPLIT_KEYS:
             continue
         if key in merged and merged[key] != repos:
             logging.warning(f"{key} differs between the sles and micro runs, keeping the micro one")
+            conflicts.append(key)
         merged[key] = repos
     for key in SPLIT_KEYS:
         if key in sles:
             merged[f"{key}_non_transactional"] = sles[key]
         if key in micro:
             merged[f"{key}_transactional"] = micro[key]
-    return merged
+    return merged, sorted(conflicts)
 
 
 def main(argv=None):
