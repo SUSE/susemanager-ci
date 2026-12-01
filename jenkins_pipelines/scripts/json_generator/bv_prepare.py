@@ -27,6 +27,7 @@ import gzip
 import html
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import urllib.error
@@ -76,6 +77,16 @@ def local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
+def unzstd(body: bytes, url: str) -> bytes:
+    """Decodes zstd primary metadata (ToTest repos) with the zstd command; the agent needs it installed."""
+    try:
+        return subprocess.run(["zstd", "-dc"], input=body, capture_output=True, check=True).stdout
+    except FileNotFoundError:
+        raise SystemExit(f"the zstd command is not installed on this agent, cannot read the zstd metadata of {url}")
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(f"zstd could not decode the metadata of {url}: {e.stderr.decode(errors='replace')[:200]}")
+
+
 def repo_builds(url: str, deb: bool) -> dict[str, int | None]:
     """Package name -> newest RPM build time (epoch) of one repository. Debian repos carry no build time (None)."""
     url = url.rstrip("/") + "/"
@@ -93,8 +104,9 @@ def repo_builds(url: str, deb: bool) -> dict[str, int | None]:
         return {}
     if href.endswith(".gz"):
         body = gzip.decompress(body)
+    elif href.endswith(".zst"):
+        body = unzstd(body, url)
     elif not href.endswith(".xml"):
-        # ponytail: .zst primary files (createrepo_c default on newer mirrors) need a decoder, add when a mirror serves them
         raise SystemExit(f"unsupported primary metadata format {href} in {url}")
     builds: dict[str, int | None] = {}
     for pkg in ET.fromstring(body):

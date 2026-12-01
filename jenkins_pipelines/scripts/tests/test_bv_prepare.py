@@ -40,6 +40,7 @@ class FakeServer(ThreadingHTTPServer):
         self.tickets, self.published, self.flip = tickets, published, flip
         self.rpms = rpms or {}  # repo path fragment -> [(package name, build time as epoch seconds)]
         self.hits = {}
+        self.zst = False  # serve primary.xml.zst (the body is plain XML, the test's fake zstd command is cat)
         self.lock = threading.Lock()
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
@@ -66,7 +67,9 @@ class FakeServer(ThreadingHTTPServer):
                 return self.reply(200, json.dumps(ticket).encode())
             for fragment, packages in srv.rpms.items():
                 if fragment in path and path.endswith("/repodata/repomd.xml"):
-                    return self.reply(200, REPOMD.encode())
+                    return self.reply(200, (REPOMD.replace("primary.xml", "primary.xml.zst") if srv.zst else REPOMD).encode())
+                if fragment in path and path.endswith("/repodata/primary.xml.zst"):
+                    return self.reply(200, primary_xml(packages).encode())
                 if fragment in path and path.endswith("/Packages"):
                     return self.reply(200, "".join(f"Package: {n}\nVersion: 1\n\n" for n, _ in packages).encode())
                 if fragment in path and path.endswith("/repodata/primary.xml"):
@@ -114,9 +117,11 @@ class BvPrepareCase(unittest.TestCase):
         for release in ("5.1", "5.2"):
             (self.expected_dir / f"{release}.json").write_text('{"packages": {}}')
 
-    def run_job(self, server, *args, jira_url=None):
+    def run_job(self, server, *args, jira_url=None, path=None):
         env = {**os.environ, "JIRA_URL": jira_url or server.url, "JIRA_API_TOKEN": "t",
               "IBS_URL_PREFIX": f"{server.url}/ibs/SUSE:"}
+        if path is not None:
+            env["PATH"] = path
         default = [] if "--expected-dir" in args else ["--expected-dir", str(self.expected_dir)]
         return subprocess.run([sys.executable, str(SCRIPT), *args, *default, "--outdir", str(self.out)],
                               cwd=self.tmp.name, env=env, capture_output=True, text=True, timeout=300)
@@ -212,6 +217,27 @@ class TestPackageGate(BvPrepareCase):
         self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
         self.assertEqual(self.gate()["status"], "blocked")
         self.assertEqual(self.gate()["missing_packages"], {"5.1": {"rhel9_minion": ["venv-salt-minion"]}})
+
+    def zstd_run(self, with_command):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED,
+                            rpms={EL9: [("venv-salt-minion", epoch("2026-12-01"))]})
+        server.zst = True
+        bin_dir = Path(self.tmp.name) / "bin"
+        bin_dir.mkdir()
+        if with_command:  # a zstd that "decodes" by copying: the fake server sends plain XML
+            (bin_dir / "zstd").write_text("#!/bin/sh\nexec /bin/cat\n")
+            (bin_dir / "zstd").chmod(0o755)
+        return self.run_job(server, "--jira", "MSQA-1061", *self.expected({"venv-salt-minion": {"only": ["rhel9_minion"]}}),
+                            path=str(bin_dir))
+
+    def test_zst_primary_metadata_is_decoded_with_the_zstd_command(self):
+        result = self.zstd_run(with_command=True)
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+
+    def test_zst_primary_metadata_without_zstd_command_is_broken_and_says_why(self):
+        result = self.zstd_run(with_command=False)
+        self.assertEqual(result.returncode, EXIT_BROKEN, result.stdout + result.stderr)
+        self.assertIn("zstd", self.gate()["error"])
 
     def test_package_name_must_match_exactly(self):
         result = self.gate_run({EL9: [("venv-salt-minion-lang", epoch("2026-12-01"))]},
