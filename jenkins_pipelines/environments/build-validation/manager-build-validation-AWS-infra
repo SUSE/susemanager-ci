@@ -17,6 +17,7 @@ node('sumaform-cucumber') {
             string(name: 'key_name', defaultValue: 'testing-suma', description: 'SSH key name in AWS'),
             text(name: 'allowed_IPS', defaultValue: '195.135.223.0/24', description: 'Public IPs or CIDRs allowed to SSH into the bastion, separated by new line: keep the Jenkins workers and the suma-05 mirror, add your own if needed'),
             booleanParam(name: 'deploy_mirrors', defaultValue: true, description: 'Deploy the suma-05 and AWS mirrors and sync the repositories. If unchecked, only the VPC, private network and bastion are deployed, and an AWS mirror from a previous run is destroyed'),
+            booleanParam(name: 'mirror_byos_server_repositories', defaultValue: false, description: 'Also mirror the SLES 15 SP7 and SUSE Multi-Linux Manager 5.2 repositories a BYOS server needs (PAYG servers get them from AWS)'),
             booleanParam(name: 'destroy_environment', defaultValue: false, description: 'Destroy the infrastructure and the suma-05 mirror deployed by the previous runs instead of deploying. Destroy the server pipelines environments first'),
             booleanParam(name: 'confirm_destroy', defaultValue: false, description: 'Confirm destroy_environment: both must be checked'),
             text(name: 'mi_ids', defaultValue: '', description: 'MI Identifiers separated by comma and whitespaces (Option A)'),

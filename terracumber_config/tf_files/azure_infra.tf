@@ -29,6 +29,12 @@ variable "RESOURCE_GROUP_NAME" {
   type = string
 }
 
+// Set to false to deploy only the shared infrastructure (virtual network, subnets, bastion), without the mirror
+variable "MIRROR_ENABLED" {
+  type = bool
+  default = true
+}
+
 // The subscription is taken from ARM_SUBSCRIPTION_ID.
 // No resource provider registration: it needs subscription-wide permissions, and Microsoft.Compute and Microsoft.Network are registered already
 provider "azurerm" {
@@ -53,6 +59,25 @@ module "base" {
   }
 }
 
+// The mirror lives in the private subnet: it is reachable from other hosts in the virtual network and through the bastion only.
+// dist.suse.de is not reachable from Azure: the pipeline rsyncs its content from a local mirror on suma-05
+module "mirror" {
+  count              = var.MIRROR_ENABLED ? 1 : 0
+  source             = "./modules/mirror"
+  base_configuration = module.base.configuration
+  disable_cron       = true
+  nfs_server         = false
+  // Any key will do: without one, the default state has no own state and the mirror "require: sls: default" fail
+  ssh_key_path        = "./salt/controller/id_ed25519.pub"
+  image               = "opensuse160o"
+  // receives the content of the local mirror
+  additional_packages = ["rsync"]
+}
+
 output "bastion_public_name" {
   value = lookup(module.base.configuration, "bastion_host", null)
+}
+
+output "azure_mirrors_private_name" {
+  value = var.MIRROR_ENABLED ? module.mirror[0].configuration.hostnames : []
 }
