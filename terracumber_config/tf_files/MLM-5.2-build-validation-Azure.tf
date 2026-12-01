@@ -122,7 +122,6 @@ module "server" {
   disable_download_tokens        = false
   large_deployment               = false
   provision                      = true
-  install_salt_bundle            = false
   ssh_key_path                   = "./salt/controller/id_ed25519.pub"
 }
 
