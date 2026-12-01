@@ -32,6 +32,7 @@ node('sumaform-cucumber') {
             booleanParam(name: 'must_run_tests', defaultValue: false, description: 'Run Smoke Tests'),
             booleanParam(name: 'must_run_products_and_salt_migration_tests', defaultValue: false, description: 'Run products and Salt migration Tests'),
             booleanParam(name: 'must_prepare_retail', defaultValue: false, description: 'Prepare and run Retail'),
+            choice(name: 'architecture', choices: ['x86_64', 'arm64'], description: 'Server and Proxy architecture'),
             string(name: 'azure_location', defaultValue: 'germanywestcentral', description: 'Azure region where to deploy the environment, the one of the shared infrastructure'),
             string(name: 'resource_group_name', defaultValue: 'suma-ci-resources', description: 'Existing Azure resource group of the shared infrastructure, where the environment is deployed too'),
             string(name: 'infra_name_prefix', defaultValue: 'mlm-bv-azure-', description: 'Name prefix of the shared Azure infrastructure (virtual network, bastion) deployed by manager-build-validation-Azure-infra'),

@@ -159,8 +159,8 @@ def run(params) {
                         scriptArgs += " --inject CUCUMBER_GITREPO=${params.cucumber_gitrepo}"
                         scriptArgs += " --inject CUCUMBER_BRANCH=${params.cucumber_ref}"
                         scriptArgs += " --inject MIRROR=${mirror_hostname}"
+                        scriptArgs += " --inject ARCHITECTURE=${params.architecture}"
                         if (cloud == 'aws') {
-                            scriptArgs += " --inject ARCHITECTURE=${params.architecture}"
                             scriptArgs += " --inject SERVER_AMI=${server_ami}"
                             scriptArgs += " --inject PROXY_AMI=${proxy_ami}"
                         }
