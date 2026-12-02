@@ -99,6 +99,23 @@ def run(params) {
             def withIdleTimeout = { Closure body ->
                 timeout(activity: true, time: cucumberIdleTimeoutMinutes, unit: 'MINUTES') { body() }
             }
+            // Destroy what the last deployment created on this agent, using the state and tfvars it left in the workspace
+            if (params.destroy_environment) {
+                if (!params.confirm_destroy) {
+                    error("destroy_environment requires confirm_destroy to be checked too")
+                }
+                stage('Destroy environment') {
+                    if (!fileExists("${resultdir}/sumaform/terraform.tfstate")) {
+                        error("No terraform state in ${resultdir}/sumaform on this agent: nothing to destroy")
+                    }
+                    withCreds {
+                        sh "${credInit}; cd ${resultdir}/sumaform; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
+                    }
+                    sh "rm -rf ${resultdir}/sumaform"
+                    currentBuild.description = "environment destroyed"
+                }
+                return
+            }
             try {
                 withCreds {
                     stage('Clone terracumber, susemanager-ci and sumaform') {
