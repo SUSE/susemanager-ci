@@ -24,6 +24,8 @@ node('sumaform-cucumber') {
             booleanParam(name: 'run_deployment', defaultValue: true, description: 'Run sumaform deployment'),
             booleanParam(name: 'run_core', defaultValue: true, description: 'Run core testsuite'),
             booleanParam(name: 'run_secondary', defaultValue: true, description: 'Run secondary testsuite'),
+            booleanParam(name: 'destroy_environment', defaultValue: false, description: 'Destroy the environment deployed by the previous runs, skipping every other stage'),
+            booleanParam(name: 'confirm_destroy', defaultValue: false, description: 'Confirm destroy_environment: both must be checked'),
             choice(name: 'rake_namespace', choices: ['cucumber', 'parallel'], description: 'Choose [parallel] (Clients and some features will run in parallel) or [cucumber] (all sequential)'),
             activeChoice(name: 'functional_scopes', description: 'Choose the functional scopes that you want to test', choiceType: 'PT_CHECKBOX', script: [$class: 'GroovyScript', script: [$class: 'SecureGroovyScript', sandbox: false, script: """
                 return [
