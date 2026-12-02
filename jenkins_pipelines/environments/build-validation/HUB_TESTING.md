@@ -67,7 +67,7 @@ python3 hub_release_repositories.py --jira MSQA-1062
 python3 hub_release_repositories.py --mi-ids 46932 47441 --releases 5.1
 ```
 
-The 5.1 file gets the MIs of every ticket, the 5.2 file those of the 5.2 tickets. `--dry-run` shows the plan without
+The 5.1 file gets the MIs of every ticket; the 5.2 file gets the MIs of the 5.2 tickets plus the client tools / salt MIs of the 5.1 tickets (client tools are shared by both versions, the server/proxy MU stays with its release). `--dry-run` shows the plan without
 touching IBS. SLFO PR ids are not in the Jira description: give them with `--slfo-pr`. `--proxy-pr-from` copies the SL Micro
 PR from a minion key onto the micro proxy (it does not go on the server). The manual steps follow.
 
