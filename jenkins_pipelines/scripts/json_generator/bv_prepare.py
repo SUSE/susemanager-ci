@@ -135,18 +135,21 @@ def applies(spec: dict, target: str) -> bool:
 
 
 def expected_targets(release: str, repository_set: dict) -> list[str]:
-    """Targets the gate expects: keys of the Repository set plus the client minions of the node tables,
-    so a client target without any repository is reported instead of silently skipped."""
+    """Targets the gate knows: keys of the Repository set plus the client minions of the node tables;
+    those without a custom repository are only named in a warning."""
     nodes = {key for variant in ("sles", "micro") for part in nodes_by_version[f"{DIGITS[release]}-{variant}"].values()
              for key in part if key.endswith("_minion")}
     return sorted(nodes | set(repository_set))
 
 
-def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache: dict,
-                 targets: list[str] | None = None) -> tuple[dict, dict]:
-    """(missing, stale) per target. Required packages must be on every target they apply to;
-    watched ones only when some repository of the set ships them."""
-    builds: dict[str, dict] = {target: {} for target in targets or []}
+def unchecked_targets(release: str, repository_set: dict) -> list[str]:
+    return [t for t in expected_targets(release, repository_set) if t not in repository_set]
+
+
+def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache: dict) -> tuple[dict, dict]:
+    """(missing, stale) per target that receives a custom repository. Required packages must be on every such
+    target they apply to; watched ones only when some repository of the set ships them."""
+    builds: dict[str, dict] = {}
     for target, repos in repository_set.items():
         found: dict[str, int | None] = {}
         for url in repos.values():
@@ -251,8 +254,10 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
         if expected is None:
             gate["blockers"].append(f"{release}: no expected-package file {Path(args.expected_dir) / (release + '.json')}, packages cannot be checked")
         gate["missing_packages"][release], gate["stale_packages"][release] = (
-            package_gate(repository_set, expected, cutoff, cache, expected_targets(release, repository_set))
-            if expected else ({}, {}))
+            package_gate(repository_set, expected, cutoff, cache) if expected else ({}, {}))
+        unchecked = unchecked_targets(release, repository_set)
+        if unchecked:
+            gate["warnings"].append(f"{release}: no custom repository for {', '.join(unchecked)}, packages not checked there")
     gate["warnings"].append("deb staleness not checked: debian/ubuntu/raspios repositories carry no build time (presence only)")
     gate["status"] = status_of(gate)
     return gate

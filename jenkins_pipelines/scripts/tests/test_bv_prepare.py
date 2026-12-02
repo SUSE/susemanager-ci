@@ -468,6 +468,18 @@ class TestReport(BvPrepareCase):
         self.assertIn("broken", self.report())
 
 
+class TestCheckedTargets(unittest.TestCase):
+    def test_target_without_custom_repository_is_not_checked_but_named(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import bv_prepare
+        repository_set = {"rhel9_minion": {"46932": "http://127.0.0.1:1/none/"}}
+        self.assertNotIn("rhel8_minion", bv_prepare.package_gate(
+            repository_set, {"packages": {"mgrctl": {"only": ["rhel*_minion"]}}}, None, {("http://127.0.0.1:1/none/", False): {}})[0])
+        unchecked = bv_prepare.unchecked_targets("5.1", repository_set)
+        self.assertIn("rhel8_minion", unchecked)
+        self.assertNotIn("rhel9_minion", unchecked)
+
+
 class TestDebKeys(unittest.TestCase):
 
     def test_is_deb_over_every_target_key_of_the_node_tables(self):
