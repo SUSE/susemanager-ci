@@ -108,14 +108,20 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
             mi_ids.append(mi)
     # a :ToTest row means the content is released to test, so it has no PullRequest
     slfo_prs: list[str] = []
+    packages_prs: list[str] = []  # server/proxy Packages PRs: only for the release of the ticket
     for row in description.splitlines():
         if ":ToTest" in row:
             continue
-        slfo_prs += [pr for pr in PR_RE.findall(row) if pr not in slfo_prs]
+        for pr in dict.fromkeys(PR_RE.findall(row)):
+            if pr not in slfo_prs:
+                slfo_prs.append(pr)
+            if ":Packages:" in row and pr not in packages_prs:
+                packages_prs.append(pr)
     due = fields.get("duedate") or (DUE_RE.search(description) or [None, None])[1]
     return {
         "key": issue["key"],
         "slfo_prs": slfo_prs,
+        "packages_prs": packages_prs,
         "due_date": due,
         "summary": summary,
         "status": (fields.get("status") or {}).get("name", "?"),
@@ -140,6 +146,20 @@ def plan_releases(tickets: list[dict]) -> dict[str, list[str]]:
             mis_52 += [mi for mi in ticket["mi_ids"] if mi not in mis_52]
     if mis_52:
         plan["5.2"] = mis_52
+    return plan
+
+
+def plan_slfo_prs(tickets: list[dict]) -> dict[str, list[str]]:
+    """release -> SLFO PullRequest ids, same rule as plan_releases: a ticket feeds its own release with every PR;
+    a 5.2 ticket also feeds 5.1 with its client tools and salt PRs, but not its server/proxy Packages PRs."""
+    plan: dict[str, list[str]] = {"5.1": [], "5.2": []}
+    for ticket in tickets:
+        for release in plan:
+            own = ticket["release"] == release
+            if not own and not (release == "5.1" and ticket["release"] == "5.2"):
+                continue
+            plan[release] += [pr for pr in ticket["slfo_prs"]
+                              if pr not in plan[release] and (own or pr not in ticket["packages_prs"])]
     return plan
 
 

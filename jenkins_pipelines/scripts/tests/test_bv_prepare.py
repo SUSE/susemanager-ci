@@ -190,9 +190,67 @@ class TestBvPrepare(BvPrepareCase):
         result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062")
         self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
         self.assertEqual(sorted(p.name for p in self.out.glob("*.json")),
-                         ["gate.json", "hub-5.1-custom_repositories.json", "hub-5.2-custom_repositories.json"])
+                         ["gate-5.1.json", "gate-5.2.json", "gate.json", "hub-5.1-custom_repositories.json",
+                          "hub-5.2-custom_repositories.json"])
         self.assertIn("47000", json.loads((self.out / "hub-5.2-custom_repositories.json").read_text())["sles15sp7_minion"])
         self.assertEqual([t["release"] for t in self.gate()["tickets"]], ["5.1", "5.2"])
+
+
+DESCRIPTION_52_PACKAGES_PR = DESCRIPTION_52 + """|SL Micro 6.2|updated extensions|READY|[SUSE:SLFO:Products:Multi-Linux-Manager:5.2:Packages:PullRequest:68:SL-Micro|https://build.suse.de/project/show/SUSE:SLFO:Products:Multi-Linux-Manager:5.2:Packages:PullRequest:68:SL-Micro]| |
+"""
+
+
+class TestTwoTicketsRouting(BvPrepareCase):
+    """5.1 = its own server MUs plus the client tools of the 5.2 ticket; 5.2 = the 5.2 ticket only."""
+    TICKETS = [jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51),
+               jira_issue("MSQA-1062", SUMMARY_52, DESCRIPTION_52_PACKAGES_PR)]
+    PUBLISHED = ["/Maintenance:/46932/", "/Maintenance:/47000/", "PullRequest:/9672:/SLES", "PullRequest:/9800:/SLES",
+                 "5.2:/Packages:/PullRequest:/68:/SL-Micro/product/repo/"]
+
+    @staticmethod
+    def keys(path):
+        return {k for repos in json.loads(path.read_text()).values() for k in repos}
+
+    def test_client_tools_pr_of_the_52_ticket_reaches_the_51_set_but_its_packages_pr_does_not(self):
+        server = self.serve(self.TICKETS, self.PUBLISHED)
+        result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062")
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+        keys_51 = self.keys(self.out / "hub-5.1-custom_repositories.json")
+        self.assertTrue(any(k.startswith("slfo_pr_9800_") for k in keys_51), "5.2 client tools PR missing on 5.1")
+        self.assertFalse(any(k.startswith("slfo_pr_68_") for k in keys_51), "5.2 Packages PR leaked into 5.1")
+        keys_52 = self.keys(self.out / "hub-5.2-custom_repositories.json")
+        self.assertTrue(any(k.startswith("slfo_pr_68_") for k in keys_52))
+        self.assertFalse(any(k.startswith("slfo_pr_9672_") for k in keys_52), "5.1 ticket PR leaked into 5.2")
+
+    def test_releases_argument_builds_only_the_selected_versions(self):
+        server = self.serve(self.TICKETS, self.PUBLISHED)
+        result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062", "--releases", "5.2")
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+        self.assertEqual(sorted(p.name for p in self.out.glob("hub-*.json")), ["hub-5.2-custom_repositories.json"])
+        self.assertEqual(list(self.gate()["due_dates"]), ["5.2"])
+
+    def test_release_without_a_plan_is_rejected(self):
+        server = self.serve(self.TICKETS[:1], self.PUBLISHED)
+        result = self.run_job(server, "--jira", "MSQA-1061", "--releases", "5.2")
+        self.assertEqual(result.returncode, EXIT_BROKEN)
+        self.assertIn("5.2", self.gate()["error"])
+
+    def test_one_gate_and_one_report_per_version(self):
+        server = self.serve(self.TICKETS, self.PUBLISHED)
+        self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062")
+        for release in ("5.1", "5.2"):
+            part = json.loads((self.out / f"gate-{release}.json").read_text())
+            self.assertEqual(list(part["due_dates"]), [release])
+            self.assertEqual(part["status"], "green")
+            self.assertIn(f"<h2>{release}</h2>", (self.out / f"report-{release}.html").read_text())
+        self.assertNotIn("<h2>5.2</h2>", (self.out / "report-5.1.html").read_text())
+
+    def test_a_blocked_version_does_not_block_the_other_one_in_its_own_gate(self):
+        (self.expected_dir / "5.1.json").write_text('{"packages": {"nope": {}}}')
+        server = self.serve(self.TICKETS, self.PUBLISHED)
+        self.assertEqual(self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062").returncode, EXIT_BLOCKED)
+        self.assertEqual(json.loads((self.out / "gate-5.1.json").read_text())["status"], "blocked")
+        self.assertEqual(json.loads((self.out / "gate-5.2.json").read_text())["status"], "green")
 
 
 EL9 = "/Maintenance:/46932/SUSE_Updates_MultiLinuxManagerTools_EL-9_x86_64/"
@@ -406,6 +464,25 @@ class TestDebKeys(unittest.TestCase):
         keys = {k for nodes in nodes_by_version.values() for part in nodes.values() for k in part}
         self.assertEqual({k for k in keys if bv_prepare.is_deb(k)},
                          {"debian13_minion", "raspios13_minion", "ubuntu2204_minion", "ubuntu2404_minion", "ubuntu2604_minion"})
+
+
+class TestShippedExpectedFiles(unittest.TestCase):
+
+    def test_every_only_entry_of_5_1_and_5_2_is_a_minion_of_the_node_tables_or_a_server_proxy_glob(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        from repository_versions import nodes_by_version
+        for release, digits in (("5.1", "51"), ("5.2", "52")):
+            minions = {k for part in nodes_by_version[f"{digits}-sles"].values() for k in part}
+            data = json.loads((SCRIPT.parent / "expected_packages" / f"{release}.json").read_text())
+            for package, spec in data["packages"].items():
+                for entry in spec.get("only", []):
+                    self.assertTrue(entry in minions or entry in ("server*", "proxy*"), f"{release} {package}: {entry}")
+
+    def test_5_2_drops_sle12_monitoring_stack_that_5_1_still_has(self):
+        packages = {r: json.loads((SCRIPT.parent / "expected_packages" / f"{r}.json").read_text())["packages"] for r in ("5.1", "5.2")}
+        for package in ("prometheus", "alertmanager", "grafana"):
+            self.assertTrue(any(m.startswith("sles12") for m in packages["5.1"][package]["only"]))
+            self.assertFalse(any(m.startswith("sles12") for m in packages["5.2"][package]["only"]))
 
 
 class TestBvPrepareBroken(BvPrepareCase):

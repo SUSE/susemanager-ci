@@ -44,6 +44,7 @@ EXIT_GREEN, EXIT_BLOCKED, EXIT_BROKEN = 0, 10, 1
 DIGITS = {"5.1": "51", "5.2": "52"}
 TOKEN_RE = re.compile(r"^[A-Z][A-Z0-9]+-\d+(=5\.[12])?$")
 MAX_RECENCY_DAYS = 365
+PER_RELEASE = ("due_dates", "missing", "merge_warnings", "missing_packages", "stale_packages")
 
 
 def build_repository_set(release: str, mi_ids: list[str], slfo_prs: list[str]) -> tuple[dict, list[str]]:
@@ -197,6 +198,11 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
     plan = hub.plan_releases(tickets)
     if not any(plan.values()):
         raise SystemExit("no MI ids found in the ticket(s)")
+    selected = [r.strip() for r in args.releases.split(",") if r.strip()] or list(plan)
+    if any(r not in plan for r in selected):
+        raise SystemExit(f"--releases {args.releases!r}: the ticket(s) give a plan for {', '.join(plan)} only")
+    plan = {release: mis for release, mis in plan.items() if release in selected}
+    slfo_plan = hub.plan_slfo_prs(tickets)
     gate = {
         "status": "green", "recency_days": args.recency_days, "due_dates": {},
         "tickets": [{k: t[k] for k in ("key", "release", "mi_ids", "slfo_prs", "not_ready")} for t in tickets],
@@ -212,7 +218,7 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
         else:
             gate["not_ready_rows"].append(row)
     for release, mis in plan.items():
-        slfo = [pr for t in tickets for pr in t["slfo_prs"] if t["release"] == release]
+        slfo = slfo_plan[release]
         repository_set, conflicts = build_repository_set(release, mis, slfo)
         (outdir / f"hub-{release}-custom_repositories.json").write_text(
             json.dumps(repository_set, indent=2, sort_keys=True), encoding="utf-8")
@@ -236,10 +242,22 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
             package_gate(repository_set, expected, cutoff, cache, expected_targets(release, repository_set))
             if expected else ({}, {}))
     gate["warnings"].append("deb staleness not checked: debian/ubuntu/raspios repositories carry no build time (presence only)")
-    if any(v for k in ("missing", "merge_warnings", "missing_packages", "stale_packages") for v in gate[k].values() if v) \
-            or gate["not_ready_rows"] or gate["blockers"]:
-        gate["status"] = "blocked"
+    gate["status"] = status_of(gate)
     return gate
+
+
+def status_of(gate: dict) -> str:
+    blocked = any(v for k in ("missing", "merge_warnings", "missing_packages", "stale_packages") for v in gate[k].values() if v)
+    return "blocked" if blocked or gate["not_ready_rows"] or gate["blockers"] else "green"
+
+
+def split_gate(gate: dict, release: str) -> dict:
+    """The gate of one version: per-release sections cut to it, its own blockers and status.
+    Tickets, NOT READY rows and warnings are shared, they are not per version."""
+    part = {k: ({r: v for r, v in value.items() if r == release} if k in PER_RELEASE else value) for k, value in gate.items()}
+    part["blockers"] = [b for b in gate["blockers"] if b.startswith(f"{release}:")]
+    part["status"] = status_of(part)
+    return part
 
 
 def render_report(gate: dict, sets: dict) -> str:
@@ -273,6 +291,8 @@ def render_report(gate: dict, sets: dict) -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jira", nargs="+", required=True, metavar="KEY[=REL]", help="one or two release tickets")
+    parser.add_argument("--releases", default="", help="versions to build, comma separated, e.g. 5.2 or 5.1,5.2 "
+                        "(default: every version the tickets give a plan for)")
     parser.add_argument("--recency-days", default="21", help="recorded in gate.json (default %(default)s)")
     parser.add_argument("--expected-dir", default=str(Path(__file__).resolve().parent / "expected_packages"),
                         help="directory with <release>.json, the hand-maintained expected packages (default %(default)s)")
@@ -291,6 +311,11 @@ def main(argv=None) -> int:
         gate = {"status": "broken", "error": f"{type(e).__name__}: {e}"}
     (outdir / "gate.json").write_text(json.dumps(gate, indent=2, sort_keys=True), encoding="utf-8")
     (outdir / "report.html").write_text(render_report(gate, sets), encoding="utf-8")
+    if "error" not in gate:
+        for release, repository_set in sets.items():  # one gate and one report per version, next to the combined ones
+            part = split_gate(gate, release)
+            (outdir / f"gate-{release}.json").write_text(json.dumps(part, indent=2, sort_keys=True), encoding="utf-8")
+            (outdir / f"report-{release}.html").write_text(render_report(part, {release: repository_set}), encoding="utf-8")
     print(f"bv-prepare: gate {gate['status']}" + (f": {gate['error']}" if "error" in gate else ""))
     return {"green": EXIT_GREEN, "blocked": EXIT_BLOCKED}.get(gate["status"], EXIT_BROKEN)
 

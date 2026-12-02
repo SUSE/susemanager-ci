@@ -1,0 +1,30 @@
+{
+  "proxy": {
+    "42670": "http://download.suse.de/ibs/SUSE:/Maintenance:/42670/SUSE_Updates_SLE-Module-Server-Applications_15-SP7_x86_64/",
+    "42670-1": "http://download.suse.de/ibs/SUSE:/Maintenance:/42670/SUSE_Updates_SLE-Module-Basesystem_15-SP7_x86_64/",
+    "42738": "http://download.suse.de/ibs/SUSE:/Maintenance:/42738/SUSE_Updates_SLE-Module-Server-Applications_15-SP7_x86_64/",
+    "42766": "http://download.suse.de/ibs/SUSE:/Maintenance:/42766/SUSE_Updates_SLE-Module-Basesystem_15-SP7_x86_64/",
+    "42786": "http://download.suse.de/ibs/SUSE:/Maintenance:/42786/SUSE_Updates_SLE-Module-Basesystem_15-SP7_x86_64/"
+  },
+  "server": {
+    "42670": "http://download.suse.de/ibs/SUSE:/Maintenance:/42670/SUSE_Updates_SLE-Module-Server-Applications_15-SP7_x86_64/",
+    "42670-1": "http://download.suse.de/ibs/SUSE:/Maintenance:/42670/SUSE_Updates_SLE-Module-Basesystem_15-SP7_x86_64/",
+    "42738": "http://download.suse.de/ibs/SUSE:/Maintenance:/42738/SUSE_Updates_SLE-Module-Server-Applications_15-SP7_x86_64/",
+    "42766": "http://download.suse.de/ibs/SUSE:/Maintenance:/42766/SUSE_Updates_SLE-Module-Basesystem_15-SP7_x86_64/",
+    "42786": "http://download.suse.de/ibs/SUSE:/Maintenance:/42786/SUSE_Updates_SLE-Module-Basesystem_15-SP7_x86_64/"
+  },
+  "sle15sp7_minion": {
+    "42670": "http://download.suse.de/ibs/SUSE:/Maintenance:/42670/SUSE_Updates_SLE-Module-Basesystem_15-SP7_x86_64/",
+    "42670-1": "http://download.suse.de/ibs/SUSE:/Maintenance:/42670/SUSE_Updates_SLE-Module-Server-Applications_15-SP7_x86_64/",
+    "42738": "http://download.suse.de/ibs/SUSE:/Maintenance:/42738/SUSE_Updates_SLE-Module-Server-Applications_15-SP7_x86_64/",
+    "42766": "http://download.suse.de/ibs/SUSE:/Maintenance:/42766/SUSE_Updates_SLE-Module-Basesystem_15-SP7_x86_64/",
+    "42786": "http://download.suse.de/ibs/SUSE:/Maintenance:/42786/SUSE_Updates_SLE-Module-Basesystem_15-SP7_x86_64/",
+    "42786-1": "http://download.suse.de/ibs/SUSE:/Maintenance:/42786/SUSE_Updates_SLE-Module-Development-Tools_15-SP7_x86_64/"
+  },
+  "slmicro60_minion": {
+    "slmicro6_client_tools": "http://download.suse.de/ibs/SUSE:/SLFO:/Products:/MultiLinuxManagerTools:/SL-Micro-6:/ToTest/product/repo/Multi-Linux-ManagerTools-SL-Micro-6-x86_64/"
+  },
+  "slmicro61_minion": {
+    "slmicro6_client_tools": "http://download.suse.de/ibs/SUSE:/SLFO:/Products:/MultiLinuxManagerTools:/SL-Micro-6:/ToTest/product/repo/Multi-Linux-ManagerTools-SL-Micro-6-x86_64/"
+  }
+}

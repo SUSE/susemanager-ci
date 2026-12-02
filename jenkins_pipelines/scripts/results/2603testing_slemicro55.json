@@ -1,0 +1,53 @@
+{
+  "opensuse156arm_minion": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_openSUSE-SLE_15.6/"
+  },
+  "proxy": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Micro_5.5_x86_64/",
+    "42858": "http://download.suse.de/ibs/SUSE:/Maintenance:/42858/SUSE_Updates_SLE-Micro_5.5_x86_64/"
+  },
+  "server": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Micro_5.5_x86_64/",
+    "42858": "http://download.suse.de/ibs/SUSE:/Maintenance:/42858/SUSE_Updates_SLE-Micro_5.5_x86_64/"
+  },
+  "sle15sp4_client": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Product-SLES_15-SP4-LTSS_x86_64/",
+    "42858": "http://download.suse.de/ibs/SUSE:/Maintenance:/42858/SUSE_Updates_SLE-Product-SLES_15-SP4-LTSS_x86_64/"
+  },
+  "sle15sp4_minion": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Product-SLES_15-SP4-LTSS_x86_64/",
+    "42858": "http://download.suse.de/ibs/SUSE:/Maintenance:/42858/SUSE_Updates_SLE-Product-SLES_15-SP4-LTSS_x86_64/"
+  },
+  "sle15sp5_client": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Product-SLES_15-SP5-LTSS_x86_64/",
+    "42858": "http://download.suse.de/ibs/SUSE:/Maintenance:/42858/SUSE_Updates_SLE-Product-SLES_15-SP5-LTSS_x86_64/"
+  },
+  "sle15sp5_minion": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Product-SLES_15-SP5-LTSS_x86_64/",
+    "42858": "http://download.suse.de/ibs/SUSE:/Maintenance:/42858/SUSE_Updates_SLE-Product-SLES_15-SP5-LTSS_x86_64/"
+  },
+  "sle15sp6_client": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Product-SLES_15-SP6-LTSS_x86_64/"
+  },
+  "sle15sp6_minion": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Product-SLES_15-SP6-LTSS_x86_64/"
+  },
+  "sle15sp7_client": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Module-Basesystem_15-SP7_x86_64/"
+  },
+  "sle15sp7_minion": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Module-Basesystem_15-SP7_x86_64/"
+  },
+  "slemicro53_minion": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Micro_5.3_x86_64/",
+    "42858": "http://download.suse.de/ibs/SUSE:/Maintenance:/42858/SUSE_Updates_SLE-Micro_5.3_x86_64/"
+  },
+  "slemicro54_minion": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Micro_5.4_x86_64/",
+    "42858": "http://download.suse.de/ibs/SUSE:/Maintenance:/42858/SUSE_Updates_SLE-Micro_5.4_x86_64/"
+  },
+  "slemicro55_minion": {
+    "42835": "http://download.suse.de/ibs/SUSE:/Maintenance:/42835/SUSE_Updates_SLE-Micro_5.5_x86_64/",
+    "42858": "http://download.suse.de/ibs/SUSE:/Maintenance:/42858/SUSE_Updates_SLE-Micro_5.5_x86_64/"
+  }
+}
