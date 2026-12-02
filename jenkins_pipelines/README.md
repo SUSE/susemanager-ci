@@ -72,7 +72,7 @@ The pipeline supports two deployment modes, selected by which parameter is provi
 | `environment` | Personal environment identifier (personal BV, mutually exclusive with `deployment_tfvars`) |
 | `sumaform_gitrepo` / `sumaform_ref` | Sumaform repository and branch to clone |
 | `must_deploy` | Whether to run the deploy stage |
-| `use_previous_terraform_state` | Restore Terraform state from the previous build's artifacts |
+| `use_previous_terraform_state` | Reuse the workspace Terraform state, including updates from environment cleanup. Restore the latest archived state only if the workspace state is missing, even when `must_deploy` is disabled. |
 | `custom_repositories` | JSON string with additional package repositories to inject |
 | `mi_ids` | Maintenance Incident IDs; triggers JSON generation for MI testing |
 | `server_container_registry` / `proxy_container_registry` | Container image sources injected into tfvars |
