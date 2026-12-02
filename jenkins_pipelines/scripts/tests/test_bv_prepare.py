@@ -229,7 +229,7 @@ class TestTwoTicketsRouting(BvPrepareCase):
         self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
         gate = self.gate()
         self.assertEqual(gate["status"], "blocked")
-        self.assertTrue(any(b.startswith("5.2:") and "released" in b and "68" in b for b in gate["blockers"]), gate["blockers"])
+        self.assertTrue(any(b.startswith("5.2:") and "released" in b and "PullRequest 68 is gone" in b for b in gate["blockers"]), gate["blockers"])
         self.assertTrue((self.out / "hub-5.1-custom_repositories.json").exists())
         self.assertFalse((self.out / "hub-5.2-custom_repositories.json").exists())
         self.assertEqual(json.loads((self.out / "gate-5.1.json").read_text())["status"], "green")

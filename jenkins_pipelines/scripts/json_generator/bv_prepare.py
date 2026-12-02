@@ -225,8 +225,9 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
             if "was not found on IBS" not in str(e.code):
                 raise
             # a released ticket: its PullRequest repositories are deleted. Block this version, keep checking the other one
-            gate["blockers"].append(f"{release}: the ticket(s) look released, SLFO PullRequest(s) {', '.join(slfo)} are gone from IBS "
-                                    f"({str(e.code).splitlines()[1] if len(str(e.code).splitlines()) > 1 else str(e.code)})")
+            gone = re.search(r"SLFO PullRequest id (\d+) was not found", str(e.code))
+            gate["blockers"].append(f"{release}: the ticket(s) look released, SLFO PullRequest {gone.group(1) if gone else '?'} "
+                                    "is gone from IBS (its repositories are deleted once released)")
             for section in ("missing", "merge_warnings", "missing_packages", "stale_packages"):
                 gate[section][release] = [] if section in ("missing", "merge_warnings") else {}
             gate["due_dates"][release] = None
