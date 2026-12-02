@@ -122,15 +122,19 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
                 packages_prs.append(pr)
     # server/proxy content ("extensions", "server", "proxy" sections) belongs to the release of the ticket only;
     # everything else (client tools, salt, other packages) is shared by 5.1 and 5.2, whichever ticket delivers it
-    heading, server_rows, shared_mis = "", [], []
+    server_level, server_rows, shared_mis = None, [], []  # server_level: depth of the open server/proxy heading
     for row in description.splitlines():
-        if re.match(r"h\d\.", row):
-            heading = row.lower()
+        heading = re.match(r"h(\d)\.", row)
+        if heading:  # a deeper heading stays inside the section, a same or higher one ends it (as drop_ignored_section)
+            level = int(heading.group(1))
+            if server_level is not None and level <= server_level:
+                server_level = None
+            if server_level is None and SERVER_HEADING_RE.search(row.lower()):
+                server_level = level
             continue
-        server = bool(SERVER_HEADING_RE.search(heading))
-        if server and "NOT READY" in row:
+        if server_level is not None and "NOT READY" in row:
             server_rows.append(row.strip())
-        if not server:
+        if server_level is None:
             shared_mis += [mi for mi in MI_RE.findall(row) if mi not in shared_mis]
     due = fields.get("duedate") or (DUE_RE.search(description) or [None, None])[1]
     return {

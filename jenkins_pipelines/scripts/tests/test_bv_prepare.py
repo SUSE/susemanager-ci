@@ -579,6 +579,32 @@ class TestNotReadyOwnership(BvPrepareCase):
         self.assertEqual((result.returncode, status), (EXIT_GREEN, {"5.1": "green"}), result.stdout + result.stderr)
 
 
+class TestProxyPr(BvPrepareCase):
+    """The SL Micro PR of a minion is also copied to the transactional proxy (same step as hub_release_repositories --proxy-pr-from)."""
+    TICKETS = TestTwoTicketsRouting.TICKETS
+    PUBLISHED = TestTwoTicketsRouting.PUBLISHED
+
+    def proxy_keys(self, *extra):
+        server = self.serve(self.TICKETS, self.PUBLISHED)
+        self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062", *extra)
+        return set(json.loads((self.out / "hub-5.1-custom_repositories.json").read_text())["proxy_transactional"])
+
+    def test_proxy_gets_the_pr_of_the_named_minion(self):
+        self.assertTrue(any(k.startswith("slfo_pr_9672_") for k in self.proxy_keys("--proxy-pr-from=5.1=slmicro62_minion")))
+
+    def test_empty_setting_leaves_the_proxy_alone(self):
+        self.assertFalse(any(k.startswith("slfo_pr_") for k in self.proxy_keys("--proxy-pr-from=")))
+
+    def test_minion_without_a_pr_is_a_warning(self):
+        self.proxy_keys("--proxy-pr-from=5.1=slmicro61_minion")
+        self.assertTrue(any("no slfo_pr_* entry on slmicro61_minion" in w for w in self.gate()["warnings"]))
+
+    def test_bad_setting_is_a_broken_gate(self):
+        server = self.serve(self.TICKETS, self.PUBLISHED)
+        self.assertEqual(self.run_job(server, "--jira", "MSQA-1061", "--proxy-pr-from=nonsense").returncode, 1)
+        self.assertEqual(self.gate()["status"], "broken")
+
+
 class TestDueDateOfAReleaseWithItsOwnTicket(BvPrepareCase):
     def test_a_ticket_without_due_date_does_not_borrow_the_one_of_the_other_ticket(self):
         tickets = [jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51, duedate=None),

@@ -8,6 +8,7 @@ node('jenkins-agent') {
         parameters([
             string(name: 'jira_tickets', defaultValue: '', description: 'One or two Jira release tickets, KEY[=REL] separated by spaces (e.g. MSQA-1061 MSQA-1062)'),
             string(name: 'releases', defaultValue: '', description: 'Versions to build and check, e.g. 5.2 or 5.1,5.2. Empty = every version the tickets give a plan for'),
+            string(name: 'proxy_pr_from', defaultValue: '5.1=slmicro61_minion', description: 'Copy the SL Micro PR of this minion to the transactional proxy, REL=MINION_KEY separated by spaces. Empty = none'),
             string(name: 'recency_days', defaultValue: '21', description: 'Days a package build may be older than the Jira due date'),
             string(name: 'susemanager_ci_gitrepo', defaultValue: 'https://github.com/SUSE/susemanager-ci.git', description: 'susemanager-ci Git Repository'),
             string(name: 'susemanager_ci_ref', defaultValue: 'master', description: 'susemanager-ci Git reference (branch, tag...)')
@@ -24,10 +25,10 @@ node('jenkins-agent') {
         withCredentials([string(credentialsId: 'jira-api-token', variable: 'JIRA_API_TOKEN')]) {
             // exit 10 is a blocked gate, anything else non-zero is a broken run
             // params go through the environment, never into the shell text
-            status = withEnv(["BV_JIRA_TICKETS=${params.jira_tickets}", "BV_RECENCY_DAYS=${params.recency_days}", "BV_RELEASES=${params.releases}"]) {
+            status = withEnv(["BV_JIRA_TICKETS=${params.jira_tickets}", "BV_RECENCY_DAYS=${params.recency_days}", "BV_RELEASES=${params.releases}", "BV_PROXY_PR_FROM=${params.proxy_pr_from}"]) {
                 sh(returnStatus: true, script: '''
                     cd jenkins_pipelines/scripts/json_generator
-                    python3 bv_prepare.py --jira="$BV_JIRA_TICKETS" --recency-days "$BV_RECENCY_DAYS" --releases "$BV_RELEASES" --outdir "$WORKSPACE/bv-prepare"
+                    python3 bv_prepare.py --jira="$BV_JIRA_TICKETS" --recency-days "$BV_RECENCY_DAYS" --releases "$BV_RELEASES" --proxy-pr-from="$BV_PROXY_PR_FROM" --outdir "$WORKSPACE/bv-prepare"
                 ''')
             }
         }

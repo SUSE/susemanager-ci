@@ -78,6 +78,16 @@ class TestSharedClientTools(unittest.TestCase):
         self.assertEqual(h.plan_slfo_prs([t51, t52]), {"5.1": ["9674", "70"], "5.2": ["9674", "68"]})
 
 
+    def test_a_nested_heading_keeps_the_server_section_open(self):
+        description = ("h2. *List of repositories and Status for the extensions*\n|a|READY|SUSE:Maintenance:1| |\n"
+                       "h3. Images\n|SL Micro 6.2|vm images|NOT READY|SUSE:Maintenance:2| |\n"
+                       "h2. *List of repositories and Status for the client tools*\n|EL-9|READY|SUSE:Maintenance:3| |\n"
+                       "h3. Details\n|EL-10|NOT READY|SUSE:Maintenance:4| |\n")
+        t = h.parse_ticket(issue("MSQA-9", "Linux Manager 5.2 - 5.2.3", description))
+        self.assertEqual(t["not_ready_server_rows"], ["|SL Micro 6.2|vm images|NOT READY|SUSE:Maintenance:2| |"])
+        self.assertEqual(t["shared_mi_ids"], ["3", "4"])
+
+
 class TestPlan(unittest.TestCase):
     T51 = {"release": "5.1", "mi_ids": ["46932"]}
     T52 = {"release": "5.2", "mi_ids": ["47441", "47565"]}

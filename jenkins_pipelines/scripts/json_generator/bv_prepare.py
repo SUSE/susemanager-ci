@@ -233,6 +233,7 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
         "blockers": [], "not_ready_rows": {release: [] for release in plan},
     }
     cache: dict = {}
+    proxy_from = {r: v[0] for r, v in hub.per_release(args.proxy_pr_from.split(), "--proxy-pr-from").items()}
     # the policy of a ticket's release is needed for its rows even when only the other version is built
     expected_by_release = {release: load_expected(Path(args.expected_dir), release) for release in {*plan, *(t["release"] for t in tickets)}}
     for ticket in tickets:
@@ -263,6 +264,9 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
                 gate[section][release] = [] if section in ("missing", "merge_warnings") else {}
             gate["due_dates"][release] = None
             continue
+        key = proxy_from.get(release)
+        if key and slfo and not hub.apply_proxy_pr(repository_set, key):
+            gate["warnings"].append(f"{release}: no slfo_pr_* entry on {key}, the proxy keeps its old repositories")
         (outdir / f"hub-{release}-custom_repositories.json").write_text(
             json.dumps(repository_set, indent=2, sort_keys=True), encoding="utf-8")
         sets[release] = repository_set
@@ -383,6 +387,9 @@ def main(argv=None) -> int:
     parser = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jira", nargs="+", required=True, metavar="KEY[=REL]",
                         help="one or two release tickets; give it as --jira=\"KEY KEY\" when the text comes from a user")
+    parser.add_argument("--proxy-pr-from", default="5.1=slmicro61_minion", metavar="REL=MINION_KEY",
+                        help="copy the SL Micro PR of this minion to the transactional proxy, per version, space separated "
+                             "(same step as hub_release_repositories --proxy-pr-from; empty = none; default %(default)s)")
     parser.add_argument("--releases", default="", help="versions to build, comma separated, e.g. 5.2 or 5.1,5.2 "
                         "(default: every version the tickets give a plan for)")
     parser.add_argument("--recency-days", default="21", help="recorded in gate.json (default %(default)s)")
