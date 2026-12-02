@@ -510,6 +510,30 @@ class TestGateCards(unittest.TestCase):
         self.assertIn("SL Micro 6.2 | vm and bare metal images | NOT READY", page)
 
 
+class TestCanStart(TestGateCards):
+    def split(self, gate):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import bv_prepare
+        return bv_prepare.split_gate(gate, "5.1")
+
+    def test_green_version_can_start_without_reasons(self):
+        part = self.split(self.gate())
+        self.assertEqual((part["can_start"], part["reasons"]), (True, []))
+
+    def test_blocked_version_lists_every_reason_in_plain_words(self):
+        row = "|SL Micro 6.2|vm and bare metal images|{color:#de350b}NOT READY{color}| | |"
+        part = self.split(self.gate(
+            status="blocked", blockers=["5.1: no expected-package file x", "5.2: other"], not_ready_rows=[row],
+            missing={"5.1": ["46932"]}, merge_warnings={"5.1": ["key differs"]},
+            missing_packages={"5.1": {"rhel9_minion": ["mgrctl"]}},
+            stale_packages={"5.1": {"rhel9_minion": [{"package": "spacecmd", "build_time": "2026-01-01"}]}}))
+        self.assertFalse(part["can_start"])
+        self.assertEqual(part["reasons"], [
+            "5.1: no expected-package file x", "MI 46932 has no repository", "key differs",
+            "rhel9_minion: mgrctl missing", "rhel9_minion: spacecmd built 2026-01-01 (too old)",
+            "SL Micro 6.2 | vm and bare metal images | NOT READY"])
+
+
 class TestCheckedTargets(unittest.TestCase):
     def test_target_without_custom_repository_is_not_checked_but_named(self):
         sys.path.insert(0, str(SCRIPT.parent))

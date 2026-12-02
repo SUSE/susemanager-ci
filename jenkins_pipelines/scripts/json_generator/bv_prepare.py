@@ -294,7 +294,20 @@ def split_gate(gate: dict, release: str) -> dict:
     part = {k: ({r: v for r, v in value.items() if r == release} if k in PER_RELEASE else value) for k, value in gate.items()}
     part["blockers"] = [b for b in gate["blockers"] if b.startswith(f"{release}:")]
     part["status"] = status_of(part)
+    part["can_start"] = part["status"] == "green"
+    part["reasons"] = reasons_of(part)
     return part
+
+
+def reasons_of(gate: dict) -> list[str]:
+    """Why a version cannot start, one plain sentence each (read by people and by Fistron)."""
+    return (gate["blockers"]
+            + [f"MI {mi} has no repository" for mis in gate["missing"].values() for mi in mis]
+            + [w for ws in gate["merge_warnings"].values() for w in ws]
+            + [f"{target}: {', '.join(pkgs)} missing" for per in gate["missing_packages"].values() for target, pkgs in per.items()]
+            + [f"{target}: {i['package']} built {i['build_time']} (too old)"
+               for per in gate["stale_packages"].values() for target, items in per.items() for i in items]
+            + [plain_row(row) for row in gate["not_ready_rows"]])
 
 
 def plain_row(row: str) -> str:
