@@ -594,6 +594,12 @@ class TestProxyPr(BvPrepareCase):
     def test_proxy_gets_the_pr_of_the_named_minion(self):
         self.assertTrue(any(k.startswith("slfo_pr_9672_") for k in self.proxy_keys("--proxy-pr-from=5.1=slmicro62_minion")))
 
+    def test_default_also_covers_52_with_slmicro62(self):
+        server = self.serve(self.TICKETS, self.PUBLISHED)
+        self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062")
+        proxy_52 = json.loads((self.out / "hub-5.2-custom_repositories.json").read_text())["proxy_transactional"]
+        self.assertTrue(any(k.startswith("slfo_pr_9800_") for k in proxy_52))
+
     def test_empty_setting_leaves_the_proxy_alone(self):
         self.assertFalse(any(k.startswith("slfo_pr_") for k in self.proxy_keys("--proxy-pr-from=")))
 

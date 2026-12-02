@@ -27,7 +27,7 @@ Jenkins job `bv-prepare` (file `jenkins_pipelines/environments/build-validation/
 |---|---|
 | `jira_tickets` | One or two tickets, `KEY[=REL]`, e.g. `MSQA-1061 MSQA-1062` |
 | `releases` | `5.1`, `5.2` or `5.1,5.2`. Empty = every version the tickets give a plan for |
-| `proxy_pr_from` | `REL=MINION_KEY`, space separated: copy the SL Micro PR of that minion to the transactional proxy (the `--proxy-pr-from` step of `hub_release_repositories.py`). Default `5.1=slmicro61_minion`; empty = none. A warning names a minion without PR |
+| `proxy_pr_from` | `REL=MINION_KEY`, space separated: copy the SL Micro PR of that minion to the transactional proxy (the `--proxy-pr-from` step of `hub_release_repositories.py`). Default `5.1=slmicro61_minion 5.2=slmicro62_minion`; empty = none. A warning names a minion without PR |
 | `recency_days` | Days a package build may be older than the Jira due date (default 21) |
 | `susemanager_ci_gitrepo`, `susemanager_ci_ref` | Where the code comes from. Defaults are `SUSE/susemanager-ci` `master` |
 

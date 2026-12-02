@@ -387,7 +387,7 @@ def main(argv=None) -> int:
     parser = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jira", nargs="+", required=True, metavar="KEY[=REL]",
                         help="one or two release tickets; give it as --jira=\"KEY KEY\" when the text comes from a user")
-    parser.add_argument("--proxy-pr-from", default="5.1=slmicro61_minion", metavar="REL=MINION_KEY",
+    parser.add_argument("--proxy-pr-from", default="5.1=slmicro61_minion 5.2=slmicro62_minion", metavar="REL=MINION_KEY",
                         help="copy the SL Micro PR of this minion to the transactional proxy, per version, space separated "
                              "(same step as hub_release_repositories --proxy-pr-from; empty = none; default %(default)s)")
     parser.add_argument("--releases", default="", help="versions to build, comma separated, e.g. 5.2 or 5.1,5.2 "
