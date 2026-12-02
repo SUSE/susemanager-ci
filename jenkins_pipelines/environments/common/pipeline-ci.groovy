@@ -426,12 +426,16 @@ def run(params) {
                         }
                         // Send email. The mail step reads the variable defaults of the BV variables file
                         // ("Set in TFVARS"), so the subject and URL are passed as TF_VAR_* overrides.
+                        // Nightly jobs keep the MAIL_SUBJECT* from their deployment tfvars (status and counts),
+                        // as pipeline.groovy does; only the URL prefix is injected. Other jobs get generic subjects.
+                        def mailEnv = ["TF_VAR_URL_PREFIX=${env.JOB_URL.replaceAll('/+$', '')}"]
+                        if (!isNightly) {
+                            mailEnv += ["TF_VAR_MAIL_SUBJECT=CI ${product_version} #${BUILD_NUMBER}",
+                                        "TF_VAR_MAIL_SUBJECT_ENV_FAIL=CI ${product_version} #${BUILD_NUMBER}: environment failed"]
+                        }
                         if (!safe.run('mail') {
-                            withEnv([
-                                    "TF_VAR_MAIL_SUBJECT=CI ${product_version} #${BUILD_NUMBER}",
-                                    "TF_VAR_MAIL_SUBJECT_ENV_FAIL=CI ${product_version} #${BUILD_NUMBER}: environment failed",
-                                    // the mail templates append /<BUILD_NUMBER>, so the job URL must not end with a slash
-                                    "TF_VAR_URL_PREFIX=${env.JOB_URL.replaceAll('/+$', '')}"]) {
+                            // the mail templates append /<BUILD_NUMBER>, so the job URL must not end with a slash
+                            withEnv(mailEnv) {
                                 sh "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/mail.log --runstep mail"
                             }
                         }) { result_error = 1 }
