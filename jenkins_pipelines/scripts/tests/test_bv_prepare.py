@@ -469,6 +469,36 @@ class TestReport(BvPrepareCase):
         self.assertIn("broken", self.report())
 
 
+class TestGateCards(unittest.TestCase):
+    def gate(self, **over):
+        gate = {"status": "green", "due_dates": {"5.1": "2026-12-10"}, "recency_days": "21", "tickets": [], "missing": {"5.1": []},
+                "missing_packages": {"5.1": {}}, "stale_packages": {"5.1": {}}, "blockers": [], "merge_warnings": {"5.1": []},
+                "not_ready_rows": [], "warnings": []}
+        return {**gate, **over}
+
+    def cards(self, gate):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import bv_prepare
+        return bv_prepare.render_report(gate, {})
+
+    def test_green_gate_shows_three_pass_cards(self):
+        page = self.cards(self.gate())
+        for title in ("Repository", "Package list", "Date"):
+            self.assertIn(f"PASS · {title}", page)
+
+    def test_blocker_stops_the_package_and_date_cards(self):
+        page = self.cards(self.gate(status="blocked", blockers=["5.1: no expected-package file x"], missing={"5.1": ["46932"]}))
+        self.assertIn("BLOCK · Repository", page)
+        self.assertIn("NOT CHECKED · Package list", page)
+        self.assertIn("NOT CHECKED · Date", page)
+
+    def test_missing_and_stale_packages_block_their_cards(self):
+        page = self.cards(self.gate(status="blocked", missing_packages={"5.1": {"rhel9_minion": ["mgrctl"]}},
+                                    stale_packages={"5.1": {"rhel9_minion": [{"package": "spacecmd", "build_time": "2026-01-01"}]}}))
+        self.assertIn("BLOCK · Package list", page)
+        self.assertIn("BLOCK · Date", page)
+
+
 class TestCheckedTargets(unittest.TestCase):
     def test_target_without_custom_repository_is_not_checked_but_named(self):
         sys.path.insert(0, str(SCRIPT.parent))

@@ -297,6 +297,20 @@ def split_gate(gate: dict, release: str) -> dict:
     return part
 
 
+def render_cards(gate: dict, e) -> str:
+    """Three checks at a glance. A blocker (e.g. no expected-package file) stops the package check: those cards read NOT CHECKED."""
+    def card(title: str, problems: list[str], stopped: bool = False) -> str:
+        label = "BLOCK" if problems else "NOT CHECKED" if stopped else "PASS"
+        rows = "".join(f"<li>{e(p)}</li>" for p in problems or (gate["blockers"] if stopped else [])) or "<li>nothing to report</li>"
+        return f"<div><h3>{label} · {title}</h3><ul>{rows}</ul></div>"
+    stopped = bool(gate["blockers"])
+    return (card("Repository", [f"MI {mi} ({rel}) has no repository" for rel, mis in gate["missing"].items() for mi in mis])
+            + card("Package list", [f"{rel}: {target} missing {', '.join(pkgs)}" for rel, per in gate["missing_packages"].items()
+                                    for target, pkgs in per.items()], stopped)
+            + card("Date", [f"{rel}: {target} {i['package']} built {i['build_time']}" for rel, per in gate["stale_packages"].items()
+                            for target, items in per.items() for i in items], stopped))
+
+
 def render_report(gate: dict, sets: dict) -> str:
     """Self-contained HTML page of gate.json and the Repository sets. Every value is escaped (Jira text is untrusted)."""
     e = lambda v: html.escape(str(v))  # noqa: E731
@@ -304,6 +318,7 @@ def render_report(gate: dict, sets: dict) -> str:
     if "error" in gate:
         out.append(f"<pre>{e(gate['error'])}</pre>")
     else:
+        out.append(render_cards(gate, e))
         out.append(f"<p>Due dates: {e(gate['due_dates'])}, recency: {e(gate['recency_days'])} days</p><h2>Tickets</h2><table border=1>"
                    "<tr><th>Ticket</th><th>Release</th><th>MIs</th><th>PR projects</th></tr>")
         out += [f"<tr><td>{e(t['key'])}</td><td>{e(t['release'])}</td><td>{e(', '.join(t['mi_ids']))}</td>"
