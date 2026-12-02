@@ -222,6 +222,19 @@ class TestTwoTicketsRouting(BvPrepareCase):
         self.assertTrue(any(k.startswith("slfo_pr_68_") for k in keys_52))
         self.assertFalse(any(k.startswith("slfo_pr_9672_") for k in keys_52), "5.1 ticket PR leaked into 5.2")
 
+    def test_pull_requests_gone_from_ibs_block_that_version_as_released_and_the_other_version_still_runs(self):
+        # the 5.2 Packages PR (68) is gone: 5.2 is blocked with a clear reason, 5.1 does not need it and is still checked
+        server = self.serve(self.TICKETS, self.PUBLISHED[:-1])
+        result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062")
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        gate = self.gate()
+        self.assertEqual(gate["status"], "blocked")
+        self.assertTrue(any(b.startswith("5.2:") and "released" in b and "68" in b for b in gate["blockers"]), gate["blockers"])
+        self.assertTrue((self.out / "hub-5.1-custom_repositories.json").exists())
+        self.assertFalse((self.out / "hub-5.2-custom_repositories.json").exists())
+        self.assertEqual(json.loads((self.out / "gate-5.1.json").read_text())["status"], "green")
+        self.assertEqual(json.loads((self.out / "gate-5.2.json").read_text())["status"], "blocked")
+
     def test_releases_argument_builds_only_the_selected_versions(self):
         server = self.serve(self.TICKETS, self.PUBLISHED)
         result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062", "--releases", "5.2")

@@ -219,7 +219,18 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
             gate["not_ready_rows"].append(row)
     for release, mis in plan.items():
         slfo = slfo_plan[release]
-        repository_set, conflicts = build_repository_set(release, mis, slfo)
+        try:
+            repository_set, conflicts = build_repository_set(release, mis, slfo)
+        except SystemExit as e:
+            if "was not found on IBS" not in str(e.code):
+                raise
+            # a released ticket: its PullRequest repositories are deleted. Block this version, keep checking the other one
+            gate["blockers"].append(f"{release}: the ticket(s) look released, SLFO PullRequest(s) {', '.join(slfo)} are gone from IBS "
+                                    f"({str(e.code).splitlines()[1] if len(str(e.code).splitlines()) > 1 else str(e.code)})")
+            for section in ("missing", "merge_warnings", "missing_packages", "stale_packages"):
+                gate[section][release] = [] if section in ("missing", "merge_warnings") else {}
+            gate["due_dates"][release] = None
+            continue
         (outdir / f"hub-{release}-custom_repositories.json").write_text(
             json.dumps(repository_set, indent=2, sort_keys=True), encoding="utf-8")
         sets[release] = repository_set
@@ -272,7 +283,8 @@ def render_report(gate: dict, sets: dict) -> str:
         out += [f"<tr><td>{e(t['key'])}</td><td>{e(t['release'])}</td><td>{e(', '.join(t['mi_ids']))}</td>"
                 f"<td>{e(', '.join(t['slfo_prs']))}</td></tr>" for t in gate["tickets"]]
         out.append("</table>")
-        for release, repository_set in sets.items():
+        for release in gate["due_dates"]:
+            repository_set = sets.get(release, {})
             out.append(f"<h2>{e(release)}</h2><h3>Gate</h3><ul>")
             for label, per_target in (("missing", gate["missing_packages"][release]), ("stale", gate["stale_packages"][release])):
                 out += [f"<li>{label} on {e(target)}: {e(json.dumps(items))}</li>" for target, items in per_target.items()]
@@ -312,7 +324,8 @@ def main(argv=None) -> int:
     (outdir / "gate.json").write_text(json.dumps(gate, indent=2, sort_keys=True), encoding="utf-8")
     (outdir / "report.html").write_text(render_report(gate, sets), encoding="utf-8")
     if "error" not in gate:
-        for release, repository_set in sets.items():  # one gate and one report per version, next to the combined ones
+        for release in gate["due_dates"]:  # one gate and one report per version, next to the combined ones
+            repository_set = sets.get(release, {})
             part = split_gate(gate, release)
             (outdir / f"gate-{release}.json").write_text(json.dumps(part, indent=2, sort_keys=True), encoding="utf-8")
             (outdir / f"report-{release}.html").write_text(render_report(part, {release: repository_set}), encoding="utf-8")
