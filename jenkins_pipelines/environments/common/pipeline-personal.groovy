@@ -102,7 +102,7 @@ def run(params) {
                                 ${TERRAFORM_INIT} ${TERRAFORM_TAINT} \
                                 --sumaform-backend ${params.sumaform_backend} \
                                 --runstep provision | \
-                            sed -E 's/([^.]+)module\\.([^.]+)\\.module\\.([^.]+)(\\.module\\.[^.]+)?(\\[[0-9]+\\])?(\\.module\\.[^.]+)?(\\.[^.]+)?(.*)/\\1\\2.\\3\\8/'
+                            sed -u -E 's/([^.]+)module\\.([^.]+)\\.module\\.([^.]+)(\\.module\\.[^.]+)?(\\[[0-9]+\\])?(\\.module\\.[^.]+)?(\\.[^.]+)?(.*)/\\1\\2.\\3\\8/'
                         """
                             deployed = true
                             // Collect and tag Flaky tests from the GitHub Board
