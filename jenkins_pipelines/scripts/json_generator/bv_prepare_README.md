@@ -1,0 +1,99 @@
+# bv-prepare
+
+Answers one question before a Build Validation (BV) campaign starts: **can BV start for 5.1 / 5.2, and if not, why?**
+
+It reads the MSQA Jira release ticket(s), builds the `custom_repositories.json` of each version, and checks that the repositories hold the packages the release must deliver. It never triggers a BV pipeline.
+
+## Flow
+
+```mermaid
+flowchart LR
+  J[Jira MSQA ticket 5.1 and/or 5.2] --> P[parse MIs, SLFO PRs, NOT READY rows]
+  P --> R[route per version: 5.1 = own PRs + 5.2 client tools PRs, 5.2 = own PRs]
+  R --> G[generate + merge Repository set per version]
+  G --> C[gate: repos, packages, recency]
+  C --> O[gate-REL.json, report-REL.html]
+  O --> S{exit}
+  S -->|0| OK[green: SUCCESS]
+  S -->|10| BL[blocked: UNSTABLE]
+  S -->|1| BR[broken: FAILURE]
+```
+
+## Run it
+
+Jenkins job `bv-prepare` (file `jenkins_pipelines/environments/build-validation/bv-prepare`). Always pass the repo and ref that hold this code:
+
+| Parameter | Meaning |
+|---|---|
+| `jira_tickets` | One or two tickets, `KEY[=REL]`, e.g. `MSQA-1061 MSQA-1062` |
+| `releases` | `5.1`, `5.2` or `5.1,5.2`. Empty = every version the tickets give a plan for |
+| `recency_days` | Days a package build may be older than the Jira due date (default 21) |
+| `susemanager_ci_gitrepo`, `susemanager_ci_ref` | Where the code comes from. Defaults are `SUSE/susemanager-ci` `master` |
+
+Locally (needs `JIRA_API_TOKEN`, `JIRA_URL`):
+
+```bash
+cd jenkins_pipelines/scripts/json_generator
+python3 bv_prepare.py --jira MSQA-1061 MSQA-1062 --releases 5.2 --outdir /tmp/bv-prepare
+```
+
+## Output (`--outdir`, archived by the job)
+
+| File | Content |
+|---|---|
+| `hub-<rel>-custom_repositories.json` | The Repository set to paste into the hub job. Absent when the version is blocked before the build |
+| `gate-<rel>.json`, `report-<rel>.html` | Gate and report of one version (a blocked version does not hide the other one) |
+| `gate.json`, `report.html` | Both versions together |
+
+`gate-<rel>.json`: `status` (`green`, `blocked`, `broken`), `blockers`, `missing` (MIs without a repository), `missing_packages` and `stale_packages` per target, `merge_warnings`, `not_ready_rows`, `warnings`, `tickets`, `due_dates`. The HTML report opens with three cards: Repository, Package list, Date. A blocker turns Package list and Date into NOT CHECKED.
+
+## Gate rules
+
+- Every MI of the ticket has a repository on IBS.
+- A key shared by the sles and micro tables has the same value in both.
+- No `NOT READY` row, unless the row is in the `non_blocking` list of the expected file.
+- Every required package (`expected_packages/<rel>.json`) is in the repositories of each target it applies to, and its newest build is at most `recency_days` older than the Jira due date. `watched` packages are checked only when a repository ships them.
+- Only targets that receive a custom repository are checked. A client target without one is named in a warning.
+- Deb targets (debian, ubuntu, raspios): presence only, no build time.
+
+Expected file: `expected_packages/<rel>.json`, hand-maintained. `only` and `except` take family names (`sles12`, `sles15`, `sles16`, `slemicro5`, `slmicro6`, `el7`, `el8`, `el9`, `el10`, `deb`; `FAMILIES` in `bv_prepare.py`), globs or minion names. One `scope` per package (`client`, `server`, `proxy`). Known limit: `mgrctl` on the server and the container image packages are not checked.
+
+## Unblock a blocked run
+
+| Blocker | Cause | Action |
+|---|---|---|
+| `the ticket(s) look released, SLFO PullRequest N is gone from IBS` | The ticket is already released, its PR repositories are deleted | Use a live ticket. Nothing to fix in the code |
+| `MI N has no repository` | The MI is not published yet on IBS | Wait for the build, or fix the MI row in the ticket, then rerun |
+| `<pkg> missing on <target>` | The repository of that target lacks an expected package | Add the MI or build that ships it, or fix the expected file if the package is not expected there |
+| `<pkg> newest build <date> on <target>` | Build older than due date minus `recency_days` | Rebuild or add a newer MI, or raise `recency_days` for this campaign |
+| `no expected-package file` | `expected_packages/<rel>.json` is missing | Create it (copy the previous version) |
+| `NOT READY` row | A deliverable of the ticket is not ready | The owner of the row finishes it. If it never blocks BV, add its text to `non_blocking` |
+| shared key differs between sles and micro | Two MIs give different repositories for one key | Fix the MI rows of the ticket |
+
+After the fix, rerun the job. Nothing is cached between runs.
+
+### The n8n start workflow cannot run it yet
+
+The job defaults point at `SUSE/susemanager-ci` `master`, which does not have this code, and the workflow sends only `jira_tickets` and `recency_days`.
+
+1. Now: make the workflow also send `susemanager_ci_gitrepo=https://github.com/maximenoel8/susemanager-ci.git` and `susemanager_ci_ref=bv-orchestrator`. No Jenkins change, testable at once.
+2. Later: when the branch is merged into `SUSE/susemanager-ci` master, the defaults are right. Remove the two parameters from the workflow.
+
+## Tests
+
+```bash
+cd jenkins_pipelines/scripts && python3 -m unittest tests.test_bv_prepare   # 54 tests, ~45 s, fake Jira and IBS
+```
+
+Mock on the real ticket text (read-only snapshot of MSQA-1061/1062, fake IBS with fresh packages), four scenarios and a report:
+
+```bash
+python3 /home/claude/workspace/output/mock-bv-prepare/run_scenarios.py   # writes REPORT.md next to it
+```
+
+| Scenario | Expected |
+|---|---|
+| green | exit 0, both versions green |
+| package missing (`--drop mgrctl`) | exit 10, `mgrctl` listed on every target |
+| released ticket (`--gone 372`) | exit 10, both versions "look released" |
+| `--gone 68` | exit 10, only 5.2 blocked (5.1 never uses the Packages PR 68) |

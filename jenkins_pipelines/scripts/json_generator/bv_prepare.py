@@ -15,9 +15,9 @@ Expected packages: <expected-dir>/<release>.json, hand-maintained (no file = blo
   {"non_blocking": ["text of a NOT READY row that only warns"],
    "packages": {"<rpm base name>": {"tier": "required|watched",   # watched: only when some repo ships it
                                     "scope": "client|server|proxy",  # default client
-                                    "only": ["glob of repo-set keys"], "except": ["glob"],
+                                    "only": ["family, glob or minion name"], "except": ["same"],  # families: FAMILIES below
                                     "deb": "<name on debian/ubuntu/raspios targets>"}}}
-Targets are the keys of the Repository set plus the client minions of the node tables (no repo = missing). Build time = <time build=> of the repo's primary.xml(.gz).
+The gate checks the targets that have a custom repository (keys of the Repository set); client minions of the node tables without one are only named in a warning. Build time = <time build=> of the repo's primary.xml(.gz).
 
 Same environment as hub_release_repositories.py: JIRA_API_TOKEN, JIRA_URL (and IBS_URL_PREFIX for a fake IBS).
 """
