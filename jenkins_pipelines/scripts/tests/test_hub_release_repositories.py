@@ -53,6 +53,31 @@ class TestParse(unittest.TestCase):
             h.ticket_key("nonsense")
 
 
+TICKET_WITH_CLIENT_TOOLS = ("h2. *List of repositories and Status for the extensions*\n"
+                            "|SLE 15-SP7|updated extensions|READY|SUSE:Maintenance:46932| |\n"
+                            "h2. *List of repositories and Status for the client tools*\n"
+                            "|EL-9 client tools|READY|SUSE:Maintenance:47442| |\n"
+                            "|SL Micro 6.1 salt|READY|[SUSE:SLFO:1.2:PullRequest:9674:SL-Micro|x]| |\n")
+
+
+class TestSharedClientTools(unittest.TestCase):
+    """Client tools are shared by 5.1 and 5.2, whichever ticket delivers them. Server/proxy ('extensions') content is not."""
+
+    def test_mis_outside_the_server_sections_are_shared(self):
+        t = h.parse_ticket(issue("MSQA-9", "Linux Manager 5.1 - 5.1.7", TICKET_WITH_CLIENT_TOOLS))
+        self.assertEqual(t["mi_ids"], ["46932", "47442"])
+        self.assertEqual(t["shared_mi_ids"], ["47442"])
+
+    def test_client_tools_of_a_51_ticket_feed_52_but_its_server_mu_does_not(self):
+        t51 = h.parse_ticket(issue("MSQA-9", "Linux Manager 5.1 - 5.1.7", TICKET_WITH_CLIENT_TOOLS))
+        self.assertEqual(h.plan_releases([t51]), {"5.1": ["46932", "47442"], "5.2": ["47442"]})
+
+    def test_client_tools_prs_of_a_51_ticket_feed_52_but_its_packages_pr_does_not(self):
+        t51 = {"release": "5.1", "slfo_prs": ["9674", "70"], "packages_prs": ["70"]}
+        t52 = {"release": "5.2", "slfo_prs": ["68"], "packages_prs": ["68"]}
+        self.assertEqual(h.plan_slfo_prs([t51, t52]), {"5.1": ["9674", "70"], "5.2": ["9674", "68"]})
+
+
 class TestPlan(unittest.TestCase):
     T51 = {"release": "5.1", "mi_ids": ["46932"]}
     T52 = {"release": "5.2", "mi_ids": ["47441", "47565"]}

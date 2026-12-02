@@ -5,10 +5,12 @@ Per release it reads the Maintenance Incident (MI) ids of the Jira ticket(s), ru
 maintenance_json_generator.py for the -sles and -micro variants and merges the two outputs
 (merge_hub_repositories.py), so the hub gets split server/proxy keys.
 
-Which MIs go where:
-  5.1 file: MIs of every ticket given (the client tools are shared, the 5.1 server/proxy MU is its own)
-  5.2 file: MIs of the 5.2 tickets only
+Which MIs go where (client tools are shared by 5.1 and 5.2, whichever ticket delivers them; the server/proxy
+MU, the rows under the "extensions", "server" and "proxy" headings, is its own release's):
+  5.1 file: MIs of every ticket given
+  5.2 file: MIs of the 5.2 tickets, plus the shared (client tools, salt, other packages) MIs of the 5.1 tickets
 With only a 5.2 ticket both files get the same MIs: 5.2 client tools tested on a 5.1 hub without a 5.1 MU.
+With only a 5.1 ticket that carries client tools, 5.2 gets those client tools and none of the 5.1 server MU.
 
 Jira access is read-only (GET /rest/api/2/issue/<key>), token from the environment, never printed:
   JIRA_API_TOKEN (or JIRA_TOKEN), JIRA_URL (default https://jira.suse.com)
@@ -38,6 +40,7 @@ HERE = Path(__file__).resolve().parent
 GENERATOR = HERE / "maintenance_json_generator.py"
 DEFAULT_JIRA_URL = "https://jira.suse.com"
 RELEASES = ("5.1", "5.2")
+SERVER_HEADING_RE = re.compile(r"extensions|server|proxy")
 MI_RE = re.compile(r"SUSE:/?Maintenance:/?(\d+)")
 RELEASE_RE = re.compile(r"Linux Manager\s+(\d+\.\d+)")
 KEY_RE = re.compile(r"([A-Z][A-Z0-9]+-\d+)")
@@ -117,13 +120,18 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
                 slfo_prs.append(pr)
             if ":Packages:" in row and pr not in packages_prs:
                 packages_prs.append(pr)
-    # rows under the "extensions" heading are the server/proxy content: they belong to the release of the ticket only
-    heading, server_rows = "", []
+    # server/proxy content ("extensions", "server", "proxy" sections) belongs to the release of the ticket only;
+    # everything else (client tools, salt, other packages) is shared by 5.1 and 5.2, whichever ticket delivers it
+    heading, server_rows, shared_mis = "", [], []
     for row in description.splitlines():
         if re.match(r"h\d\.", row):
             heading = row.lower()
-        elif "NOT READY" in row and "extensions" in heading:
+            continue
+        server = bool(SERVER_HEADING_RE.search(heading))
+        if server and "NOT READY" in row:
             server_rows.append(row.strip())
+        if not server:
+            shared_mis += [mi for mi in MI_RE.findall(row) if mi not in shared_mis]
     due = fields.get("duedate") or (DUE_RE.search(description) or [None, None])[1]
     return {
         "key": issue["key"],
@@ -137,6 +145,7 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
         "not_ready": description.count("NOT READY"),
         "not_ready_rows": [row.strip() for row in description.splitlines() if "NOT READY" in row],
         "not_ready_server_rows": server_rows,
+        "shared_mi_ids": shared_mis,
     }
 
 
@@ -149,23 +158,21 @@ def plan_releases(tickets: list[dict]) -> dict[str, list[str]]:
     if tickets:
         plan["5.1"] = all_mis
     mis_52: list[str] = []
-    for ticket in tickets:
-        if ticket["release"] == "5.2":
-            mis_52 += [mi for mi in ticket["mi_ids"] if mi not in mis_52]
+    for ticket in tickets:  # a 5.2 ticket gives all its MIs, a 5.1 ticket only its shared (client tools) ones
+        own = ticket["release"] == "5.2"
+        mis_52 += [mi for mi in (ticket["mi_ids"] if own else ticket.get("shared_mi_ids", [])) if mi not in mis_52]
     if mis_52:
         plan["5.2"] = mis_52
     return plan
 
 
 def plan_slfo_prs(tickets: list[dict]) -> dict[str, list[str]]:
-    """release -> SLFO PullRequest ids, same rule as plan_releases: a ticket feeds its own release with every PR;
-    a 5.2 ticket also feeds 5.1 with its client tools and salt PRs, but not its server/proxy Packages PRs."""
+    """release -> SLFO PullRequest ids, same rule as plan_releases: a ticket feeds its own release with every PR
+    and the other release with its client tools and salt PRs, but not its server/proxy Packages PRs."""
     plan: dict[str, list[str]] = {"5.1": [], "5.2": []}
     for ticket in tickets:
         for release in plan:
             own = ticket["release"] == release
-            if not own and not (release == "5.1" and ticket["release"] == "5.2"):
-                continue
             plan[release] += [pr for pr in ticket["slfo_prs"]
                               if pr not in plan[release] and (own or pr not in ticket["packages_prs"])]
     return plan

@@ -9,7 +9,7 @@ It reads the MSQA Jira release ticket(s), builds the `custom_repositories.json` 
 ```mermaid
 flowchart LR
   J[Jira MSQA ticket 5.1 and/or 5.2] --> P[parse MIs, SLFO PRs, NOT READY rows]
-  P --> R[route per version: 5.1 = own PRs + 5.2 client tools PRs, 5.2 = own PRs]
+  P --> R[route per version: own server MIs/PRs + the client tools of both tickets]
   R --> G[generate + merge Repository set per version]
   G --> C[gate: repos, packages, recency]
   C --> O[gate-REL.json, report-REL.html]
@@ -53,7 +53,7 @@ python3 bv_prepare.py --jira MSQA-1061 MSQA-1062 --releases 5.2 --outdir /tmp/bv
 
 - Every MI of the ticket has a repository on IBS.
 - A key shared by the sles and micro tables has the same value in both.
-- No `NOT READY` row, unless the row is in the `non_blocking` list of the expected file of its ticket's release. A row belongs to the release of its ticket and blocks only that version. Exception: rows of a 5.2 ticket outside the "extensions" section (client tools, other packages) are also tested by 5.1 and block it too. A 5.1 row never blocks 5.2; a 5.2 server/proxy ("extensions") row never blocks 5.1.
+- No `NOT READY` row, unless the row is in the `non_blocking` list of the expected file of its ticket's release. **Client tools are shared by 5.1 and 5.2**, whichever ticket delivers them: a NOT READY client tools, salt or other-packages row blocks both versions. Server/proxy rows (under the "extensions", "server" or "proxy" headings of the ticket) block the release of their ticket only.
 - Every required package (`expected_packages/<rel>.json`) is in the repositories of each target it applies to, and its newest build is at most `recency_days` older than the Jira due date. `watched` packages are checked only when a repository ships them.
 - Only targets that receive a custom repository are checked. A client target without one is named in a warning.
 - Deb targets (debian, ubuntu, raspios): presence only, no build time.

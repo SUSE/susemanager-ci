@@ -19,7 +19,7 @@ EXIT_GREEN, EXIT_BLOCKED, EXIT_BROKEN = 0, 10, 1
 
 SUMMARY_51 = "SUSE Multi-Linux Manager 5.1 - 5.1.6 MU"
 SUMMARY_52 = "SUSE Multi-Linux Manager 5.2 - 5.2.2"
-DESCRIPTION_51 = """h2. Packages
+DESCRIPTION_51 = """h2. *List of repositories and Status for the extensions*
 |SLE 15-SP7|updated extensions|READY|SUSE:Maintenance:46932| |
 |SL Micro 6.1|SLFO|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:9672| |
 |SL Micro 6.1|released|READY|SLFO:Products:MultiLinuxManagerTools:SL-Micro-6:ToTest| |
@@ -27,7 +27,7 @@ h2. Other classic salt packages
 |SLE 15-SP7|salt|READY|SUSE:Maintenance:99999|
 |SL Micro 6.1|salt|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:7777| |
 """
-DESCRIPTION_52 = """h2. Packages
+DESCRIPTION_52 = """h2. *List of repositories and Status for the extensions*
 |SLE 15-SP7|updated extensions|READY|SUSE:Maintenance:47000| |
 |SL Micro 6.1|SLFO|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:9800| |
 """
@@ -202,7 +202,7 @@ DESCRIPTION_52_PACKAGES_PR = DESCRIPTION_52 + """|SL Micro 6.2|updated extension
 
 
 class TestTwoTicketsRouting(BvPrepareCase):
-    """5.1 = its own server MUs plus the client tools of the 5.2 ticket; 5.2 = the 5.2 ticket only."""
+    """Client tools are shared: each version gets the client tools of both tickets plus the server MUs of its own ticket."""
     TICKETS = [jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51),
                jira_issue("MSQA-1062", SUMMARY_52, DESCRIPTION_52_PACKAGES_PR)]
     PUBLISHED = ["/Maintenance:/46932/", "/Maintenance:/47000/", "PullRequest:/9672:/SLES", "PullRequest:/9800:/SLES",
@@ -212,7 +212,7 @@ class TestTwoTicketsRouting(BvPrepareCase):
     def keys(path):
         return {k for repos in json.loads(path.read_text()).values() for k in repos}
 
-    def test_client_tools_pr_of_the_52_ticket_reaches_the_51_set_but_its_packages_pr_does_not(self):
+    def test_client_tools_prs_of_both_tickets_reach_both_sets_but_the_packages_pr_stays_with_its_release(self):
         server = self.serve(self.TICKETS, self.PUBLISHED)
         result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062")
         self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
@@ -221,7 +221,7 @@ class TestTwoTicketsRouting(BvPrepareCase):
         self.assertFalse(any(k.startswith("slfo_pr_68_") for k in keys_51), "5.2 Packages PR leaked into 5.1")
         keys_52 = self.keys(self.out / "hub-5.2-custom_repositories.json")
         self.assertTrue(any(k.startswith("slfo_pr_68_") for k in keys_52))
-        self.assertFalse(any(k.startswith("slfo_pr_9672_") for k in keys_52), "5.1 ticket PR leaked into 5.2")
+        self.assertTrue(any(k.startswith("slfo_pr_9672_") for k in keys_52), "client tools PR of the 5.1 ticket missing on 5.2")
 
     def test_pull_requests_gone_from_ibs_block_that_version_as_released_and_the_other_version_still_runs(self):
         # the 5.2 Packages PR (68) is gone: 5.2 is blocked with a clear reason, 5.1 does not need it and is still checked
@@ -544,7 +544,8 @@ SERVER_ROW = "h2. *List of repositories and Status for the extensions*\n|SL Micr
 
 
 class TestNotReadyOwnership(BvPrepareCase):
-    """A NOT READY row belongs to the release of its ticket. The client tools of the 5.2 ticket are also tested by 5.1."""
+    """Client tools are shared: a NOT READY client tools row blocks both versions, whichever ticket has it.
+    A server/proxy (extensions) row blocks the release of its ticket only."""
     PUBLISHED = ["/Maintenance:/46932/", "/Maintenance:/47000/", "PullRequest:/9672:/SLES", "PullRequest:/9800:/SLES"]
 
     def run_rows(self, row_51="", row_52="", extra=(), **non_blocking):
@@ -557,13 +558,13 @@ class TestNotReadyOwnership(BvPrepareCase):
         return result, {r: json.loads((self.out / f"gate-{r}.json").read_text())["status"]
                         for r in ("5.1", "5.2") if (self.out / f"gate-{r}.json").exists()}
 
-    def test_a_row_of_the_51_ticket_does_not_block_52(self):
+    def test_a_server_row_of_the_51_ticket_does_not_block_52(self):
         _, status = self.run_rows(row_51=SERVER_ROW)
         self.assertEqual(status, {"5.1": "blocked", "5.2": "green"})
 
-    def test_a_client_tools_row_of_the_51_ticket_does_not_block_52(self):
+    def test_a_client_tools_row_of_the_51_ticket_blocks_both_versions(self):
         _, status = self.run_rows(row_51=CLIENT_TOOLS_ROW)
-        self.assertEqual(status, {"5.1": "blocked", "5.2": "green"})
+        self.assertEqual(status, {"5.1": "blocked", "5.2": "blocked"})
 
     def test_a_client_tools_row_of_the_52_ticket_blocks_both_versions(self):
         _, status = self.run_rows(row_52=CLIENT_TOOLS_ROW)

@@ -238,9 +238,8 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
     for ticket in tickets:
         non_blocking = [e.strip() for e in (expected_by_release.get(ticket["release"]) or {}).get("non_blocking", []) if e.strip()]
         for row in ticket["not_ready_rows"]:
-            # a row blocks its own release; the client tools of a 5.2 ticket are also tested by 5.1
-            blocks = [r for r in plan if r == ticket["release"] or (
-                r == "5.1" and ticket["release"] == "5.2" and row not in ticket["not_ready_server_rows"])]
+            # a server/proxy row blocks the release of its ticket; client tools are shared by both versions
+            blocks = [r for r in plan if r == ticket["release"] or row not in ticket["not_ready_server_rows"]]
             if not blocks:
                 continue
             if any(entry in row for entry in non_blocking):
