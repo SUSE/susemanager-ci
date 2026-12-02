@@ -88,6 +88,8 @@ def parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Version of SUMA/MLM to run this script for",
                         choices=list(nodes_by_version.keys()), action='store')
     parser.add_argument("-i", "--mi_ids", required=False, dest="mi_ids", help="Space separated list of MI IDs", nargs='*', action='store')
+    parser.add_argument("--no-mi-discovery", dest="no_mi_discovery", action="store_true",
+                        help="with no MI id, do not look up the open incidents (a run that only carries --slfo-pull-request)")
     parser.add_argument("-f", "--file", required=False, dest="file", help="Path to a file containing MI IDs separated by newline character", action='store')
     parser.add_argument("-e", "--no_embargo", dest="embargo_check", help="Reject MIs under embargo",  action='store_true')
     parser.add_argument(
@@ -582,7 +584,7 @@ def main():
     logging.info(f"MI IDs: {mi_ids}")
     if args.slfo_pull_requests:
         logging.info(f"SLFO PullRequest ids: {args.slfo_pull_requests}")
-    if not mi_ids:
+    if not mi_ids and not args.no_mi_discovery:
         mi_ids = osc_client.find_maintenance_incidents()
 
     if args.embargo_check:

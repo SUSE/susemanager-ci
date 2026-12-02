@@ -88,6 +88,29 @@ class TestSharedClientTools(unittest.TestCase):
         self.assertEqual(t["shared_mi_ids"], ["3", "4"])
 
 
+    def test_pr_only_client_tools_of_a_51_ticket_give_a_52_plan_without_mis(self):
+        t51 = {"release": "5.1", "mi_ids": ["46932"], "shared_mi_ids": [], "slfo_prs": ["9674"], "packages_prs": []}
+        self.assertEqual(h.plan_releases([t51]), {"5.1": ["46932"], "5.2": []})
+
+    def test_a_packages_pr_alone_gives_no_52_plan(self):
+        t51 = {"release": "5.1", "mi_ids": ["46932"], "shared_mi_ids": [], "slfo_prs": ["70"], "packages_prs": ["70"]}
+        self.assertEqual(h.plan_releases([t51]), {"5.1": ["46932"]})
+
+    def test_empty_mi_list_never_asks_the_generator_to_discover_incidents(self):
+        from unittest import mock
+        with mock.patch.object(h.subprocess, "run") as run:
+            run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+            with mock.patch.object(h, "Path") as _:
+                pass
+            try:
+                h.run_generator("52-sles", [], ["9674"], h.Path("/tmp"))
+            except Exception:  # the fake result has no json file; only the command matters
+                pass
+            command = run.call_args[0][0]
+        self.assertIn("--no-mi-discovery", command)
+        self.assertNotIn("--mi_ids", command)
+
+
 class TestPlan(unittest.TestCase):
     T51 = {"release": "5.1", "mi_ids": ["46932"]}
     T52 = {"release": "5.2", "mi_ids": ["47441", "47565"]}

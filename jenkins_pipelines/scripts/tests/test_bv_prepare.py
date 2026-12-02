@@ -146,7 +146,7 @@ class TestBvPrepare(BvPrepareCase):
 
     def test_valid_ticket_writes_repository_set_and_green_gate(self):
         server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], ["/Maintenance:/46932/", "PullRequest:/9672:/SLES"])
-        result = self.run_job(server, "--jira", "MSQA-1061", "--recency-days", "21")
+        result = self.run_job(server, "--jira", "MSQA-1061", "--recency-days", "21", "--releases", "5.1")
         self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
         repo_set = json.loads((self.out / "hub-5.1-custom_repositories.json").read_text())
         self.assertIn("server_non_transactional", repo_set)
@@ -169,7 +169,7 @@ class TestBvPrepare(BvPrepareCase):
 
     def test_mi_without_any_repository_blocks(self):
         server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], ["PullRequest:/9672:/SLES"])
-        result = self.run_job(server, "--jira", "MSQA-1061")
+        result = self.run_job(server, "--jira", "MSQA-1061", "--releases", "5.1")
         self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
         self.assertEqual(self.gate()["status"], "blocked")
         self.assertEqual(self.gate()["missing"], {"5.1": ["46932"]})
@@ -244,7 +244,8 @@ class TestTwoTicketsRouting(BvPrepareCase):
         self.assertEqual(list(self.gate()["due_dates"]), ["5.2"])
 
     def test_release_without_a_plan_is_rejected(self):
-        server = self.serve(self.TICKETS[:1], self.PUBLISHED)
+        no_pr = DESCRIPTION_51.replace("|SL Micro 6.1|SLFO|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:9672| |\n", "")
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, no_pr)], self.PUBLISHED)
         result = self.run_job(server, "--jira", "MSQA-1061", "--releases", "5.2")
         self.assertEqual(result.returncode, EXIT_BROKEN)
         self.assertIn("5.2", self.gate()["error"])
@@ -275,7 +276,8 @@ class TestPackageGate(BvPrepareCase):
 
     def gate_run(self, rpms, packages, *extra, tickets=None, **extra_file):
         server = self.serve(tickets or [jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED, rpms=rpms)
-        return self.run_job(server, "--jira", "MSQA-1061", *extra, *self.expected(packages, **extra_file))
+        only = [] if len(tickets or []) > 1 else ["--releases", "5.1"]  # the PR of the fixture ticket is client tools, so 5.2 has a plan too
+        return self.run_job(server, "--jira", "MSQA-1061", *extra, *only, *self.expected(packages, **extra_file))
 
     def test_expected_package_present_and_fresh_is_green(self):
         result = self.gate_run({EL9: [("venv-salt-minion", epoch("2026-12-01"))]},
@@ -603,6 +605,23 @@ class TestProxyPr(BvPrepareCase):
         server = self.serve(self.TICKETS, self.PUBLISHED)
         self.assertEqual(self.run_job(server, "--jira", "MSQA-1061", "--proxy-pr-from=nonsense").returncode, 1)
         self.assertEqual(self.gate()["status"], "broken")
+
+
+class TestPrOnlyDelivery(BvPrepareCase):
+    """A client tools PR without any MI (salt PR only) still gives the other version a plan, and no incident is discovered."""
+    CLIENT_TOOLS_PR = ("h2. *List of repositories and Status for the client tools*\n"
+                       "|SL Micro 6.1 salt|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:9674| |\n")
+
+    def test_a_51_ticket_with_only_a_client_tools_pr_builds_52_from_it(self):
+        description = DESCRIPTION_51.replace("|SL Micro 6.1|SLFO|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest:9672| |\n", "") + self.CLIENT_TOOLS_PR
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, description)], ["/Maintenance:/46932/", "PullRequest:/9674:/SLES"])
+        self.expected({})
+        (self.expected_dir / "5.2.json").write_text(json.dumps({"packages": {}}))
+        result = self.run_job(server, "--jira", "MSQA-1061")
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+        keys_52 = {k for repos in json.loads((self.out / "hub-5.2-custom_repositories.json").read_text()).values() for k in repos}
+        self.assertTrue(any(k.startswith("slfo_pr_9674_") for k in keys_52))
+        self.assertNotIn("46932", keys_52)  # the 5.1 server MU stays with 5.1
 
 
 class TestDueDateOfAReleaseWithItsOwnTicket(BvPrepareCase):

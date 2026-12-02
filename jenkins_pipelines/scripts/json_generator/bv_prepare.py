@@ -219,7 +219,7 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
         key, override = hub.ticket_key(value)
         tickets.append(hub.parse_ticket(hub.fetch_issue(key, hub.jira_url(), hub.jira_token()), override))
     plan = hub.plan_releases(tickets)
-    if not any(plan.values()):
+    if not any(plan.values()) and not any(hub.plan_slfo_prs(tickets).values()):
         raise SystemExit("no MI ids found in the ticket(s)")
     selected = [r.strip() for r in args.releases.split(",") if r.strip()] or list(plan)
     if any(r not in plan for r in selected):

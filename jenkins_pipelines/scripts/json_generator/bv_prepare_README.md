@@ -54,7 +54,7 @@ python3 bv_prepare.py --jira MSQA-1061 MSQA-1062 --releases 5.2 --outdir /tmp/bv
 
 - Every MI of the ticket has a repository on IBS.
 - A key shared by the sles and micro tables has the same value in both.
-- No `NOT READY` row, unless the row is in the `non_blocking` list of the expected file of its ticket's release. **Client tools are shared by 5.1 and 5.2**, whichever ticket delivers them: a NOT READY client tools, salt or other-packages row blocks both versions. Server/proxy rows (under the "extensions", "server" or "proxy" headings of the ticket) block the release of their ticket only.
+- No `NOT READY` row, unless the row is in the `non_blocking` list of the expected file of its ticket's release. **Client tools are shared by 5.1 and 5.2** (also when a ticket delivers them as a PR only, without any MI: the other version still gets a plan, and the generator is told not to look up open incidents), whichever ticket delivers them: a NOT READY client tools, salt or other-packages row blocks both versions. Server/proxy rows (under the "extensions", "server" or "proxy" headings of the ticket) block the release of their ticket only.
 - Every required package (`expected_packages/<rel>.json`) is in the repositories of each target it applies to, and its newest build is at most `recency_days` older than the Jira due date. `watched` packages are checked only when a repository ships them.
 - Only targets that receive a custom repository are checked. A client target without one is named in a warning.
 - Deb targets (debian, ubuntu, raspios): presence only, no build time.

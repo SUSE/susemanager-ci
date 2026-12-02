@@ -165,7 +165,9 @@ def plan_releases(tickets: list[dict]) -> dict[str, list[str]]:
     for ticket in tickets:  # a 5.2 ticket gives all its MIs, a 5.1 ticket only its shared (client tools) ones
         own = ticket["release"] == "5.2"
         mis_52 += [mi for mi in (ticket["mi_ids"] if own else ticket.get("shared_mi_ids", [])) if mi not in mis_52]
-    if mis_52:
+    # a client tools / salt PR without any MI (a PR-only delivery) is also a 5.2 plan
+    prs_52 = any(pr not in t.get("packages_prs", []) or t["release"] == "5.2" for t in tickets for pr in t.get("slfo_prs", []))
+    if mis_52 or prs_52:
         plan["5.2"] = mis_52
     return plan
 
@@ -184,7 +186,8 @@ def plan_slfo_prs(tickets: list[dict]) -> dict[str, list[str]]:
 
 def run_generator(version: str, mi_ids: list[str], slfo_prs: list[str], workdir: Path) -> tuple[dict, list[str]]:
     """Runs maintenance_json_generator.py in workdir (it writes custom_repositories.json in cwd)."""
-    command = [sys.executable, str(GENERATOR), "--version", version, "--mi_ids", ",".join(mi_ids)]
+    command = [sys.executable, str(GENERATOR), "--version", version]
+    command += ["--mi_ids", ",".join(mi_ids)] if mi_ids else ["--no-mi-discovery"]  # no MI must not mean "every open MI"
     if slfo_prs:
         command += ["--slfo-pull-request", *slfo_prs]
     result = subprocess.run(command, cwd=workdir, capture_output=True, text=True, timeout=900)
