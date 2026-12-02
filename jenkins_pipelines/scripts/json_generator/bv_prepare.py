@@ -126,12 +126,32 @@ def is_deb(target: str) -> bool:
     return target.startswith(("debian", "ubuntu", "raspios"))
 
 
+# family name -> globs of minion keys; only/except of the expected files take family names, globs or minion names
+FAMILIES = {
+    "sles12": ["sles12*_minion"],
+    "sles15": ["sles15*_minion", "slesforsap15*_minion", "salt_migration_minion"],
+    "sles16": ["sles16*_minion", "slesforsap16*_minion", "opensuse16*_minion"],
+    "slemicro5": ["slemicro5*_minion"],
+    "slmicro6": ["slmicro6*_minion"],
+    "el7": ["centos7_minion", "rhel7_minion"],
+    "el8": ["alma8_minion", "rhel8_minion", "rocky8_minion"],
+    "el9": ["alma9_minion", "rhel9_minion", "rocky9_minion", "liberty9_minion", "oracle9_minion",
+            "amazon2023_minion", "openeuler2403_minion"],
+    "el10": ["alma10_minion", "rhel10_minion", "rocky10_minion", "liberty10_minion", "oracle10_minion"],
+    "deb": ["debian*_minion", "ubuntu*_minion", "raspios*_minion"],
+}
+
+
+def matches(target: str, patterns: list[str]) -> bool:
+    return any(fnmatch.fnmatch(target, g) for p in patterns for g in FAMILIES.get(p, [p]))
+
+
 def applies(spec: dict, target: str) -> bool:
     if scope_of(target) != spec.get("scope", "client"):
         return False
-    if "only" in spec and not any(fnmatch.fnmatch(target, p) for p in spec["only"]):
+    if "only" in spec and not matches(target, spec["only"]):
         return False
-    return not any(fnmatch.fnmatch(target, p) for p in spec.get("except", []))
+    return not matches(target, spec.get("except", []))
 
 
 def expected_targets(release: str, repository_set: dict) -> list[str]:

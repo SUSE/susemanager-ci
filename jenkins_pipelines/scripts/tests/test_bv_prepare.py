@@ -2,6 +2,7 @@
 
 Observed: exit status (0 green, 10 blocked, 1 broken), the Repository set files and gate.json.
 """
+import fnmatch
 import json
 import os
 import subprocess
@@ -480,6 +481,25 @@ class TestCheckedTargets(unittest.TestCase):
         self.assertNotIn("rhel9_minion", unchecked)
 
 
+class TestFamilies(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import bv_prepare
+        self.bv = bv_prepare
+
+    def test_family_name_in_only_and_except_expands_to_its_minions(self):
+        spec = {"only": ["el9"], "except": ["liberty9_minion"]}
+        self.assertTrue(self.bv.applies(spec, "rhel9_minion"))
+        self.assertFalse(self.bv.applies(spec, "liberty9_minion"))
+        self.assertFalse(self.bv.applies(spec, "rhel8_minion"))
+
+    def test_every_minion_of_the_node_tables_belongs_to_a_family(self):
+        from repository_versions import nodes_by_version
+        minions = {k for nodes in nodes_by_version.values() for part in nodes.values() for k in part if k.endswith("_minion")}
+        orphans = {m for m in minions if not any(fnmatch.fnmatch(m, g) for globs in self.bv.FAMILIES.values() for g in globs)}
+        self.assertEqual(orphans, set(), "add these minions to FAMILIES in bv_prepare.py")
+
+
 class TestDebKeys(unittest.TestCase):
 
     def test_is_deb_over_every_target_key_of_the_node_tables(self):
@@ -496,12 +516,13 @@ class TestShippedExpectedFiles(unittest.TestCase):
     def test_every_only_entry_of_5_1_and_5_2_is_a_minion_of_the_node_tables_or_a_server_proxy_glob(self):
         sys.path.insert(0, str(SCRIPT.parent))
         from repository_versions import nodes_by_version
+        import bv_prepare
         for release, digits in (("5.1", "51"), ("5.2", "52")):
             minions = {k for part in nodes_by_version[f"{digits}-sles"].values() for k in part}
             data = json.loads((SCRIPT.parent / "expected_packages" / f"{release}.json").read_text())
             for package, spec in data["packages"].items():
                 for entry in spec.get("only", []):
-                    self.assertTrue(entry in minions or entry in ("server*", "proxy*"), f"{release} {package}: {entry}")
+                    self.assertTrue(entry in minions or entry in ("server*", "proxy*") or entry in bv_prepare.FAMILIES, f"{release} {package}: {entry}")
 
     def test_5_2_drops_sle12_monitoring_stack_that_5_1_still_has(self):
         packages = {r: json.loads((SCRIPT.parent / "expected_packages" / f"{r}.json").read_text())["packages"] for r in ("5.1", "5.2")}
