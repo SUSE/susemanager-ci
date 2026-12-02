@@ -117,6 +117,13 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
                 slfo_prs.append(pr)
             if ":Packages:" in row and pr not in packages_prs:
                 packages_prs.append(pr)
+    # rows under the "extensions" heading are the server/proxy content: they belong to the release of the ticket only
+    heading, server_rows = "", []
+    for row in description.splitlines():
+        if re.match(r"h\d\.", row):
+            heading = row.lower()
+        elif "NOT READY" in row and "extensions" in heading:
+            server_rows.append(row.strip())
     due = fields.get("duedate") or (DUE_RE.search(description) or [None, None])[1]
     return {
         "key": issue["key"],
@@ -129,6 +136,7 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
         "mi_ids": mi_ids,
         "not_ready": description.count("NOT READY"),
         "not_ready_rows": [row.strip() for row in description.splitlines() if "NOT READY" in row],
+        "not_ready_server_rows": server_rows,
     }
 
 

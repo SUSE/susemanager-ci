@@ -30,6 +30,8 @@ Jenkins job `bv-prepare` (file `jenkins_pipelines/environments/build-validation/
 | `recency_days` | Days a package build may be older than the Jira due date (default 21) |
 | `susemanager_ci_gitrepo`, `susemanager_ci_ref` | Where the code comes from. Defaults are `SUSE/susemanager-ci` `master` |
 
+The job passes the tickets as one quoted value (`--jira="$BV_JIRA_TICKETS"`), so text typed in the form is data, never an option. Every token must look like `KEY` or `KEY=5.1|5.2`. A bad value, an empty value, more than two tickets or an unknown option gives a `broken` `gate.json` and `report.html` and exit 1.
+
 Locally (needs `JIRA_API_TOKEN`, `JIRA_URL`):
 
 ```bash
@@ -51,7 +53,7 @@ python3 bv_prepare.py --jira MSQA-1061 MSQA-1062 --releases 5.2 --outdir /tmp/bv
 
 - Every MI of the ticket has a repository on IBS.
 - A key shared by the sles and micro tables has the same value in both.
-- No `NOT READY` row, unless the row is in the `non_blocking` list of the expected file.
+- No `NOT READY` row, unless the row is in the `non_blocking` list of the expected file of its ticket's release. A row belongs to the release of its ticket and blocks only that version. Exception: rows of a 5.2 ticket outside the "extensions" section (client tools, other packages) are also tested by 5.1 and block it too. A 5.1 row never blocks 5.2; a 5.2 server/proxy ("extensions") row never blocks 5.1.
 - Every required package (`expected_packages/<rel>.json`) is in the repositories of each target it applies to, and its newest build is at most `recency_days` older than the Jira due date. `watched` packages are checked only when a repository ships them.
 - Only targets that receive a custom repository are checked. A client target without one is named in a warning.
 - Deb targets (debian, ubuntu, raspios): presence only, no build time.
@@ -67,7 +69,7 @@ Expected file: `expected_packages/<rel>.json`, hand-maintained. `only` and `exce
 | `<pkg> missing on <target>` | The repository of that target lacks an expected package | Add the MI or build that ships it, or fix the expected file if the package is not expected there |
 | `<pkg> newest build <date> on <target>` | Build older than due date minus `recency_days` | Rebuild or add a newer MI, or raise `recency_days` for this campaign |
 | `no expected-package file` | `expected_packages/<rel>.json` is missing | Create it (copy the previous version) |
-| `NOT READY` row | A deliverable of the ticket is not ready | The owner of the row finishes it. If it never blocks BV, add its text to `non_blocking` |
+| `NOT READY` row | A deliverable of the ticket is not ready (the report names it; `gate-<rel>.json` lists it under `not_ready_rows` of the versions it blocks) | The owner of the row finishes it. If it never blocks BV, add its text to `non_blocking` |
 | shared key differs between sles and micro | Two MIs give different repositories for one key | Fix the MI rows of the ticket |
 
 After the fix, rerun the job. Nothing is cached between runs.
@@ -82,7 +84,7 @@ The job defaults point at `SUSE/susemanager-ci` `master`, which does not have th
 ## Tests
 
 ```bash
-cd jenkins_pipelines/scripts && python3 -m unittest tests.test_bv_prepare   # 54 tests, ~45 s, fake Jira and IBS
+cd jenkins_pipelines/scripts && python3 -m unittest tests.test_bv_prepare   # 73 tests, ~60 s, fake Jira and IBS
 ```
 
 Mock on the real ticket text (read-only snapshot of MSQA-1061/1062, fake IBS with fresh packages), four scenarios and a report:

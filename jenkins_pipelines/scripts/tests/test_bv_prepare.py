@@ -412,7 +412,7 @@ class TestPackageGate(BvPrepareCase):
     def test_not_ready_row_blocks(self):
         result = self.gate_run({}, {}, tickets=[jira_issue("MSQA-1061", SUMMARY_51, self.NOT_READY)])
         self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
-        rows = self.gate()["not_ready_rows"]
+        rows = self.gate()["not_ready_rows"]["5.1"]
         self.assertEqual(len(rows), 1)
         self.assertIn("monitoring", rows[0])
 
@@ -420,7 +420,7 @@ class TestPackageGate(BvPrepareCase):
         result = self.gate_run({}, {}, tickets=[jira_issue("MSQA-1061", SUMMARY_51, self.NOT_READY)],
                                non_blocking=["monitoring"])
         self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
-        self.assertEqual(self.gate()["not_ready_rows"], [])
+        self.assertEqual(self.gate()["not_ready_rows"], {"5.1": []})
         self.assertTrue(any("NOT READY" in w and "monitoring" in w for w in self.gate()["warnings"]))
 
     def test_empty_non_blocking_entry_does_not_whitelist_everything(self):
@@ -473,7 +473,7 @@ class TestGateCards(unittest.TestCase):
     def gate(self, **over):
         gate = {"status": "green", "due_dates": {"5.1": "2026-12-10"}, "recency_days": "21", "tickets": [], "missing": {"5.1": []},
                 "missing_packages": {"5.1": {}}, "stale_packages": {"5.1": {}}, "blockers": [], "merge_warnings": {"5.1": []},
-                "not_ready_rows": [], "warnings": []}
+                "not_ready_rows": {"5.1": []}, "warnings": []}
         return {**gate, **over}
 
     def cards(self, gate):
@@ -492,6 +492,11 @@ class TestGateCards(unittest.TestCase):
         self.assertIn("NOT CHECKED · Package list", page)
         self.assertIn("NOT CHECKED · Date", page)
 
+    def test_merge_conflicts_block_the_repository_card(self):
+        page = self.cards(self.gate(status="blocked", merge_warnings={"5.1": ["key slmicro61 differs between sles and micro"]}))
+        self.assertIn("BLOCK · Repository", page)
+        self.assertIn("differs between sles and micro", page)
+
     def test_missing_and_stale_packages_block_their_cards(self):
         page = self.cards(self.gate(status="blocked", missing_packages={"5.1": {"rhel9_minion": ["mgrctl"]}},
                                     stale_packages={"5.1": {"rhel9_minion": [{"package": "spacecmd", "build_time": "2026-01-01"}]}}))
@@ -501,7 +506,7 @@ class TestGateCards(unittest.TestCase):
 
     def test_due_dates_and_not_ready_rows_are_readable(self):
         row = "|SL Micro 6.2|vm and bare metal images|{color:#de350b}NOT READY{color}| | |"
-        page = self.cards(self.gate(due_dates={"5.1": "2026-12-10", "5.2": None}, not_ready_rows=[row],
+        page = self.cards(self.gate(due_dates={"5.1": "2026-12-10", "5.2": None}, not_ready_rows={"5.1": [row], "5.2": []},
                                     missing_packages={"5.1": {}, "5.2": {}}, stale_packages={"5.1": {}, "5.2": {}},
                                     missing={"5.1": [], "5.2": []}, merge_warnings={"5.1": [], "5.2": []}))
         self.assertIn("5.1: 2026-12-10, 5.2: not available", page)
@@ -523,7 +528,7 @@ class TestCanStart(TestGateCards):
     def test_blocked_version_lists_every_reason_in_plain_words(self):
         row = "|SL Micro 6.2|vm and bare metal images|{color:#de350b}NOT READY{color}| | |"
         part = self.split(self.gate(
-            status="blocked", blockers=["5.1: no expected-package file x", "5.2: other"], not_ready_rows=[row],
+            status="blocked", blockers=["5.1: no expected-package file x", "5.2: other"], not_ready_rows={"5.1": [row]},
             missing={"5.1": ["46932"]}, merge_warnings={"5.1": ["key differs"]},
             missing_packages={"5.1": {"rhel9_minion": ["mgrctl"]}},
             stale_packages={"5.1": {"rhel9_minion": [{"package": "spacecmd", "build_time": "2026-01-01"}]}}))
@@ -532,6 +537,86 @@ class TestCanStart(TestGateCards):
             "5.1: no expected-package file x", "MI 46932 has no repository", "key differs",
             "rhel9_minion: mgrctl missing", "rhel9_minion: spacecmd built 2026-01-01 (too old)",
             "SL Micro 6.2 | vm and bare metal images | NOT READY"])
+
+
+CLIENT_TOOLS_ROW = "h2. *List of repositories and Status for the client tools*\n|venv-salt-minion|NOT READY| | |\n"
+SERVER_ROW = "h2. *List of repositories and Status for the extensions*\n|SL Micro 6.2|vm and bare metal images|NOT READY| | |\n"
+
+
+class TestNotReadyOwnership(BvPrepareCase):
+    """A NOT READY row belongs to the release of its ticket. The client tools of the 5.2 ticket are also tested by 5.1."""
+    PUBLISHED = ["/Maintenance:/46932/", "/Maintenance:/47000/", "PullRequest:/9672:/SLES", "PullRequest:/9800:/SLES"]
+
+    def run_rows(self, row_51="", row_52="", extra=(), **non_blocking):
+        tickets = [jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51 + row_51),
+                   jira_issue("MSQA-1062", SUMMARY_52, DESCRIPTION_52 + row_52)]
+        server = self.serve(tickets, self.PUBLISHED)
+        self.expected({})
+        (self.expected_dir / "5.2.json").write_text(json.dumps({"packages": {}, **non_blocking}))
+        result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062", *extra)
+        return result, {r: json.loads((self.out / f"gate-{r}.json").read_text())["status"]
+                        for r in ("5.1", "5.2") if (self.out / f"gate-{r}.json").exists()}
+
+    def test_a_row_of_the_51_ticket_does_not_block_52(self):
+        _, status = self.run_rows(row_51=SERVER_ROW)
+        self.assertEqual(status, {"5.1": "blocked", "5.2": "green"})
+
+    def test_a_client_tools_row_of_the_51_ticket_does_not_block_52(self):
+        _, status = self.run_rows(row_51=CLIENT_TOOLS_ROW)
+        self.assertEqual(status, {"5.1": "blocked", "5.2": "green"})
+
+    def test_a_client_tools_row_of_the_52_ticket_blocks_both_versions(self):
+        _, status = self.run_rows(row_52=CLIENT_TOOLS_ROW)
+        self.assertEqual(status, {"5.1": "blocked", "5.2": "blocked"})
+
+    def test_a_server_row_of_the_52_ticket_blocks_52_only(self):
+        _, status = self.run_rows(row_52=SERVER_ROW)
+        self.assertEqual(status, {"5.1": "green", "5.2": "blocked"})
+
+    def test_non_blocking_list_of_the_ticket_release_applies_when_only_the_other_version_is_built(self):
+        result, status = self.run_rows(row_52=CLIENT_TOOLS_ROW, extra=("--releases", "5.1"), non_blocking=["venv-salt-minion|NOT READY"])
+        self.assertEqual((result.returncode, status), (EXIT_GREEN, {"5.1": "green"}), result.stdout + result.stderr)
+
+
+class TestDueDateOfAReleaseWithItsOwnTicket(BvPrepareCase):
+    def test_a_ticket_without_due_date_does_not_borrow_the_one_of_the_other_ticket(self):
+        tickets = [jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51, duedate=None),
+                   jira_issue("MSQA-1062", SUMMARY_52, DESCRIPTION_52, duedate="2026-12-10")]
+        server = self.serve(tickets, ["/Maintenance:/46932/", "/Maintenance:/47000/", "PullRequest:/9672:/SLES", "PullRequest:/9800:/SLES"])
+        self.expected({})
+        (self.expected_dir / "5.2.json").write_text(json.dumps({"packages": {}}))
+        self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062")
+        gate = json.loads((self.out / "gate.json").read_text())
+        self.assertEqual(gate["due_dates"], {"5.1": None, "5.2": "2026-12-10"})
+        self.assertTrue(any(w.startswith("5.1: no due date") for w in gate["warnings"]))
+
+
+class TestArgumentsAreData(BvPrepareCase):
+    """Whatever Jenkins hands over, a broken gate.json and report.html are written and the exit is EXIT_BROKEN."""
+
+    def assert_broken(self, result, text):
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        gate = json.loads((self.out / "gate.json").read_text())
+        self.assertEqual(gate["status"], "broken")
+        self.assertIn(text, gate["error"])
+        self.assertTrue((self.out / "report.html").exists())
+
+    def test_option_hidden_in_the_ticket_string_is_a_bad_ticket(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], [])
+        self.assert_broken(self.run_job(server, "--jira=MSQA-1061 --expected-dir /tmp/bypass"), "bad --jira value")
+
+    def test_help_hidden_in_the_ticket_string_does_not_exit_green(self):
+        server = self.serve([], [])
+        self.assert_broken(self.run_job(server, "--jira=--help"), "bad --jira value")
+
+    def test_empty_ticket_string(self):
+        self.assert_broken(self.run_job(self.serve([], []), "--jira="), "no ticket")
+
+    def test_three_tickets(self):
+        self.assert_broken(self.run_job(self.serve([], []), "--jira=MSQA-1 MSQA-2 MSQA-3"), "at most two tickets")
+
+    def test_unknown_option(self):
+        self.assert_broken(self.run_job(self.serve([], []), "--jira", "MSQA-1", "--nope"), "unrecognized arguments")
 
 
 class TestCheckedTargets(unittest.TestCase):

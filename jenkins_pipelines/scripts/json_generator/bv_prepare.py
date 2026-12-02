@@ -44,7 +44,7 @@ EXIT_GREEN, EXIT_BLOCKED, EXIT_BROKEN = 0, 10, 1
 DIGITS = {"5.1": "51", "5.2": "52"}
 TOKEN_RE = re.compile(r"^[A-Z][A-Z0-9]+-\d+(=5\.[12])?$")
 MAX_RECENCY_DAYS = 365
-PER_RELEASE = ("due_dates", "missing", "merge_warnings", "missing_packages", "stale_packages")
+PER_RELEASE = ("due_dates", "missing", "merge_warnings", "missing_packages", "stale_packages", "not_ready_rows")
 
 
 def build_repository_set(release: str, mi_ids: list[str], slfo_prs: list[str]) -> tuple[dict, list[str]]:
@@ -230,16 +230,25 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
         "status": "green", "recency_days": args.recency_days, "due_dates": {},
         "tickets": [{k: t[k] for k in ("key", "release", "mi_ids", "slfo_prs", "not_ready")} for t in tickets],
         "missing": {}, "merge_warnings": {}, "missing_packages": {}, "stale_packages": {}, "warnings": [],
-        "blockers": [], "not_ready_rows": [],
+        "blockers": [], "not_ready_rows": {release: [] for release in plan},
     }
     cache: dict = {}
-    expected_by_release = {release: load_expected(Path(args.expected_dir), release) for release in plan}
-    for row_release, row in ((t["release"], r) for t in tickets for r in t["not_ready_rows"]):
-        non_blocking = [e.strip() for e in (expected_by_release.get(row_release) or {}).get("non_blocking", []) if e.strip()]
-        if any(entry in row for entry in non_blocking):
-            gate["warnings"].append(f"NOT READY (non-blocking): {row}")
-        else:
-            gate["not_ready_rows"].append(row)
+    # the policy of a ticket's release is needed for its rows even when only the other version is built
+    expected_by_release = {release: load_expected(Path(args.expected_dir), release) for release in {*plan, *(t["release"] for t in tickets)}}
+    for ticket in tickets:
+        non_blocking = [e.strip() for e in (expected_by_release.get(ticket["release"]) or {}).get("non_blocking", []) if e.strip()]
+        for row in ticket["not_ready_rows"]:
+            # a row blocks its own release; the client tools of a 5.2 ticket are also tested by 5.1
+            blocks = [r for r in plan if r == ticket["release"] or (
+                r == "5.1" and ticket["release"] == "5.2" and row not in ticket["not_ready_server_rows"])]
+            if not blocks:
+                continue
+            if any(entry in row for entry in non_blocking):
+                gate["warnings"].append(f"NOT READY (non-blocking): {row}")
+                continue
+            for release in blocks:
+                if row not in gate["not_ready_rows"][release]:
+                    gate["not_ready_rows"][release].append(row)
     for release, mis in plan.items():
         slfo = slfo_plan[release]
         try:
@@ -260,9 +269,9 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
         sets[release] = repository_set
         gate["missing"][release] = missing_mis(repository_set, mis)
         gate["merge_warnings"][release] = conflicts
-        # due date of the tickets of this release; a 5.1 set built from a 5.2 ticket only falls back to that ticket's
-        due = next((t["due_date"] for t in tickets if t["release"] == release and t["due_date"]),
-                   next((t["due_date"] for t in tickets if t["due_date"]), None))
+        # due date of the tickets of this release; only a release without a ticket of its own (5.1 built from a 5.2 ticket) borrows one
+        own = [t for t in tickets if t["release"] == release]
+        due = next((t["due_date"] for t in (own or tickets) if t["due_date"]), None)
         gate["due_dates"][release] = due
         cutoff = None
         if due:
@@ -285,7 +294,7 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
 
 def status_of(gate: dict) -> str:
     blocked = any(v for k in ("missing", "merge_warnings", "missing_packages", "stale_packages") for v in gate[k].values() if v)
-    return "blocked" if blocked or gate["not_ready_rows"] or gate["blockers"] else "green"
+    return "blocked" if blocked or any(gate["not_ready_rows"].values()) or gate["blockers"] else "green"
 
 
 def split_gate(gate: dict, release: str) -> dict:
@@ -307,7 +316,7 @@ def reasons_of(gate: dict) -> list[str]:
             + [f"{target}: {', '.join(pkgs)} missing" for per in gate["missing_packages"].values() for target, pkgs in per.items()]
             + [f"{target}: {i['package']} built {i['build_time']} (too old)"
                for per in gate["stale_packages"].values() for target, items in per.items() for i in items]
-            + [plain_row(row) for row in gate["not_ready_rows"]])
+            + [plain_row(row) for rows in gate["not_ready_rows"].values() for row in rows])
 
 
 def plain_row(row: str) -> str:
@@ -323,7 +332,8 @@ def render_cards(gate: dict, e) -> str:
         rows = "".join(f"<li>{e(p)}</li>" for p in problems or (gate["blockers"] if stopped else [])) or "<li>nothing to report</li>"
         return f"<div><h3>{label} · {title}</h3><ul>{rows}</ul></div>"
     stopped = bool(gate["blockers"])
-    return (card("Repository", [f"MI {mi} ({rel}) has no repository" for rel, mis in gate["missing"].items() for mi in mis])
+    return (card("Repository", [f"MI {mi} ({rel}) has no repository" for rel, mis in gate["missing"].items() for mi in mis]
+                 + [f"{rel}: {w}" for rel, ws in gate["merge_warnings"].items() for w in ws])
             + card("Package list", [f"{rel}: {target} missing {', '.join(pkgs)}" for rel, per in gate["missing_packages"].items()
                                     for target, pkgs in per.items()], stopped)
             + card("Date", [f"{rel}: {target} {i['package']} built {i['build_time']}" for rel, per in gate["stale_packages"].items()
@@ -356,29 +366,46 @@ def render_report(gate: dict, sets: dict) -> str:
             out += [f"<tr><td>{e(target)}</td><td>{e(key)}</td><td>{e(url)}</td></tr>"
                     for target, repos in sorted(repository_set.items()) for key, url in sorted(repos.items())]
             out.append("</table>")
-        out.append("<h2>Not ready</h2><ul>" + "".join(f"<li>{e(plain_row(r))}</li>" for r in gate["not_ready_rows"]) + "</ul>")
+        out.append("<h2>Not ready</h2><ul>" + "".join(f"<li>{e(plain_row(r))}</li>" for r in dict.fromkeys(r for rows in gate["not_ready_rows"].values() for r in rows)) + "</ul>")
         out.append("<h2>Warnings</h2><ul>" + "".join(f"<li>{e(w)}</li>" for w in gate["warnings"]) + "</ul>")
     return "".join(out) + "</body></html>"
 
 
+class Parser(argparse.ArgumentParser):
+    def error(self, message):  # a bad argument is a broken gate (gate.json, report.html), not a bare exit 2
+        raise SystemExit(f"bad arguments: {message}")
+
+
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--jira", nargs="+", required=True, metavar="KEY[=REL]", help="one or two release tickets")
+    # --outdir first, so that even an argument error can write its gate.json
+    where = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    where.add_argument("--outdir", default="bv-prepare")
+    outdir = Path(where.parse_known_args(argv)[0].outdir)
+    parser = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--jira", nargs="+", required=True, metavar="KEY[=REL]",
+                        help="one or two release tickets; give it as --jira=\"KEY KEY\" when the text comes from a user")
     parser.add_argument("--releases", default="", help="versions to build, comma separated, e.g. 5.2 or 5.1,5.2 "
                         "(default: every version the tickets give a plan for)")
     parser.add_argument("--recency-days", default="21", help="recorded in gate.json (default %(default)s)")
     parser.add_argument("--expected-dir", default=str(Path(__file__).resolve().parent / "expected_packages"),
                         help="directory with <release>.json, the hand-maintained expected packages (default %(default)s)")
     parser.add_argument("--outdir", default="bv-prepare")
-    args = parser.parse_args(argv)
-    if len(args.jira) > 2:
-        parser.error("at most two tickets (a 5.1 and a 5.2 one)")
-    outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     sets: dict = {}
     try:
+        args = parser.parse_args(argv)
+        args.jira = " ".join(args.jira).split()
+        if not args.jira:
+            raise SystemExit("no ticket given in --jira")
+        for value in args.jira:  # before anything else looks at the text
+            if not TOKEN_RE.match(value):
+                raise SystemExit(f"bad --jira value {value!r}: expected KEY or KEY=5.1|5.2, like MSQA-1062")
+        if len(args.jira) > 2:
+            raise SystemExit("at most two tickets (a 5.1 and a 5.2 one)")
         gate = prepare(args, outdir, sets)
     except SystemExit as e:
+        if not isinstance(e.code, str):  # --help
+            raise
         gate = {"status": "broken", "error": str(e.code)}
     except Exception as e:  # noqa: BLE001 - n8n reads gate.json also for FAILURE builds
         gate = {"status": "broken", "error": f"{type(e).__name__}: {e}"}
