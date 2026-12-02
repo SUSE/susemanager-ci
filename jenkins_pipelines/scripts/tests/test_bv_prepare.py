@@ -499,6 +499,17 @@ class TestGateCards(unittest.TestCase):
         self.assertIn("BLOCK · Date", page)
 
 
+    def test_due_dates_and_not_ready_rows_are_readable(self):
+        row = "|SL Micro 6.2|vm and bare metal images|{color:#de350b}NOT READY{color}| | |"
+        page = self.cards(self.gate(due_dates={"5.1": "2026-12-10", "5.2": None}, not_ready_rows=[row],
+                                    missing_packages={"5.1": {}, "5.2": {}}, stale_packages={"5.1": {}, "5.2": {}},
+                                    missing={"5.1": [], "5.2": []}, merge_warnings={"5.1": [], "5.2": []}))
+        self.assertIn("5.1: 2026-12-10, 5.2: not available", page)
+        self.assertNotIn("{", page)
+        self.assertNotIn("&#x27;", page)
+        self.assertIn("SL Micro 6.2 | vm and bare metal images | NOT READY", page)
+
+
 class TestCheckedTargets(unittest.TestCase):
     def test_target_without_custom_repository_is_not_checked_but_named(self):
         sys.path.insert(0, str(SCRIPT.parent))

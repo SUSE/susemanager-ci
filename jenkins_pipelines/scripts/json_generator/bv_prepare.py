@@ -297,6 +297,12 @@ def split_gate(gate: dict, release: str) -> dict:
     return part
 
 
+def plain_row(row: str) -> str:
+    """A Jira table row without the colour markup and the empty cells."""
+    cells = (c.strip() for c in re.sub(r"\{color[^}]*\}", "", row).strip("|").split("|"))
+    return " | ".join(c for c in cells if c)
+
+
 def render_cards(gate: dict, e) -> str:
     """Three checks at a glance. A blocker (e.g. no expected-package file) stops the package check: those cards read NOT CHECKED."""
     def card(title: str, problems: list[str], stopped: bool = False) -> str:
@@ -319,7 +325,8 @@ def render_report(gate: dict, sets: dict) -> str:
         out.append(f"<pre>{e(gate['error'])}</pre>")
     else:
         out.append(render_cards(gate, e))
-        out.append(f"<p>Due dates: {e(gate['due_dates'])}, recency: {e(gate['recency_days'])} days</p><h2>Tickets</h2><table border=1>"
+        due_text = ", ".join(f"{r}: {d or 'not available'}" for r, d in gate["due_dates"].items())
+        out.append(f"<p>Due dates: {e(due_text)}, recency: {e(gate['recency_days'])} days</p><h2>Tickets</h2><table border=1>"
                    "<tr><th>Ticket</th><th>Release</th><th>MIs</th><th>PR projects</th></tr>")
         out += [f"<tr><td>{e(t['key'])}</td><td>{e(t['release'])}</td><td>{e(', '.join(t['mi_ids']))}</td>"
                 f"<td>{e(', '.join(t['slfo_prs']))}</td></tr>" for t in gate["tickets"]]
@@ -336,7 +343,7 @@ def render_report(gate: dict, sets: dict) -> str:
             out += [f"<tr><td>{e(target)}</td><td>{e(key)}</td><td>{e(url)}</td></tr>"
                     for target, repos in sorted(repository_set.items()) for key, url in sorted(repos.items())]
             out.append("</table>")
-        out.append("<h2>Not ready</h2><ul>" + "".join(f"<li>{e(r)}</li>" for r in gate["not_ready_rows"]) + "</ul>")
+        out.append("<h2>Not ready</h2><ul>" + "".join(f"<li>{e(plain_row(r))}</li>" for r in gate["not_ready_rows"]) + "</ul>")
         out.append("<h2>Warnings</h2><ul>" + "".join(f"<li>{e(w)}</li>" for w in gate["warnings"]) + "</ul>")
     return "".join(out) + "</body></html>"
 
