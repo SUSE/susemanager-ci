@@ -164,7 +164,7 @@ def plan_releases(tickets: list[dict]) -> dict[str, list[str]]:
             own = ticket["release"] == release
             mis += [mi for mi in (ticket["mi_ids"] if own else ticket.get("shared_mi_ids", [])) if mi not in mis]
         prs = any(t["release"] == release or pr not in t.get("packages_prs", []) for t in tickets for pr in t.get("slfo_prs", []))
-        if mis or prs:
+        if mis or prs or any(t["release"] == release for t in tickets):  # a ticket of its own keeps its release, its NOT READY rows must be able to block it
             plan[release] = mis
     return plan
 

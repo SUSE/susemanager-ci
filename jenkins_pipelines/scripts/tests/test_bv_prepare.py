@@ -584,6 +584,16 @@ class TestNotReadyOwnership(BvPrepareCase):
         _, status = self.run_rows(row_52=SERVER_ROW)
         self.assertEqual(status, {"5.1": "green", "5.2": "blocked"})
 
+    def test_a_52_ticket_with_only_a_not_ready_server_row_blocks_52(self):
+        ready = "h2. *List of repositories and Status for the extensions*\n|SLE 15-SP7|updated extensions|READY|SUSE:Maintenance:46932| |\n"
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, ready), jira_issue("MSQA-1062", SUMMARY_52, SERVER_ROW)],
+                            ["/Maintenance:/46932/"])
+        self.expected({})
+        (self.expected_dir / "5.2.json").write_text(json.dumps({"packages": {}}))
+        self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062")
+        status = {r: json.loads((self.out / f"gate-{r}.json").read_text())["status"] for r in ("5.1", "5.2")}
+        self.assertEqual(status, {"5.1": "green", "5.2": "blocked"})
+
     def test_non_blocking_list_of_the_ticket_release_applies_when_only_the_other_version_is_built(self):
         result, status = self.run_rows(row_52=CLIENT_TOOLS_ROW, extra=("--releases", "5.1"), non_blocking=["venv-salt-minion|NOT READY"])
         self.assertEqual((result.returncode, status), (EXIT_GREEN, {"5.1": "green"}), result.stdout + result.stderr)

@@ -133,6 +133,10 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(plan["5.1"], ["46932", "47441", "47565"])
         self.assertEqual(plan["5.2"], ["47441", "47565", "47560"])
 
+    def test_a_ticket_without_mi_or_pr_still_gives_its_release_a_plan(self):
+        t52 = {"release": "5.2", "mi_ids": [], "shared_mi_ids": [], "slfo_prs": [], "packages_prs": []}
+        self.assertEqual(h.plan_releases([self.T51, t52]), {"5.1": ["46932"], "5.2": []})
+
     def test_no_ticket_gives_empty_plan(self):
         self.assertEqual(h.plan_releases([]), {})
 
