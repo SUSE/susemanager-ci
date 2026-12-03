@@ -69,7 +69,7 @@ def run(params) {
                     azure_configuration += "]\n"
                     writeFile file: "${azure_infra_dir}/terraform.tfvars", text: azure_configuration, encoding: "UTF-8"
                     // The Azure infrastructure is persistent: no taint, existing resources are kept and only updated
-                    sh "${azInit}; export TERRAFORM=${params.bin_path}; export TERRAFORM_PLUGINS=${params.bin_plugins_path}; ./terracumber-cli ${azure_infra_params} --logfile ${resultdirbuild}/sumaform-azure-infra.log --init --runstep provision --sumaform-backend azure"
+                    sh "${azInit}; export TERRAFORM=${params.bin_path}; export TERRAFORM_PLUGINS=${params.bin_plugins_path}; ./terracumber-cli ${azure_infra_params} --logfile ${resultdirbuild}/sumaform-azure-infra.log --timings-file ${resultdirbuild}/sumaform-azure-infra-timings.jsonl --graph-file ${resultdirbuild}/sumaform-azure-infra-graph.dot.gz --init --runstep provision --sumaform-backend azure"
                 }
 
                 def bastion_hostname = sh(script: "jq -r '.outputs.bastion_public_name.value' ${azure_infra_dir}/terraform.tfstate", returnStdout: true).trim()
@@ -77,7 +77,8 @@ def run(params) {
             }
             finally {
                 stage('Save TF state') {
-                    archiveArtifacts artifacts: "results/sumaform-azure-infra/terraform.tfstate, results/sumaform-azure-infra/.terraform/**/*", allowEmptyArchive: true
+                    safe.run('deploy-report') { sh "test -f ${env.WORKSPACE}/results/sumaform-azure-infra/tools/deploy_report/deploy_report.py && python3 ${env.WORKSPACE}/results/sumaform-azure-infra/tools/deploy_report/deploy_report.py --folder ${env.WORKSPACE}/results/${env.BUILD_NUMBER} --parallelism ${params.deploy_parallelism ?: 10} || true" }
+                    archiveArtifacts artifacts: "results/sumaform-azure-infra/terraform.tfstate, results/sumaform-azure-infra/.terraform/**/*, results/${env.BUILD_NUMBER}/*-timings.jsonl, results/${env.BUILD_NUMBER}/*-deploy-report.txt, results/${env.BUILD_NUMBER}/*-graph.dot.gz", allowEmptyArchive: true
                 }
                 stage('Clean up old results') {
                     safe.run('clean-old-results') { sh "./clean-old-results -r ${resultdir}" }
