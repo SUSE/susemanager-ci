@@ -7,9 +7,9 @@ maintenance_json_generator.py for the -sles and -micro variants and merges the t
 
 Which MIs go where (client tools are shared by 5.1 and 5.2, whichever ticket delivers them; the server/proxy
 MU, the rows under the "extensions", "server" and "proxy" headings, is its own release's):
-  5.1 file: MIs of every ticket given
-  5.2 file: MIs of the 5.2 tickets, plus the shared (client tools, salt, other packages) MIs of the 5.1 tickets
-With only a 5.2 ticket both files get the same MIs: 5.2 client tools tested on a 5.1 hub without a 5.1 MU.
+  each release file: the MIs of the tickets of that release, plus the shared (client tools, salt, other packages)
+  MIs of the other tickets
+With only a 5.2 ticket the 5.1 file gets its client tools but not its server MU: 5.2 client tools tested on a 5.1 hub.
 With only a 5.1 ticket that carries client tools, 5.2 gets those client tools and none of the 5.1 server MU.
 
 Jira access is read-only (GET /rest/api/2/issue/<key>), token from the environment, never printed:
@@ -154,21 +154,18 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
 
 
 def plan_releases(tickets: list[dict]) -> dict[str, list[str]]:
-    """release -> MI ids. See the module docstring for the rule."""
-    all_mis: list[str] = []
-    for ticket in tickets:
-        all_mis += [mi for mi in ticket["mi_ids"] if mi not in all_mis]
-    plan = {}
-    if tickets:
-        plan["5.1"] = all_mis
-    mis_52: list[str] = []
-    for ticket in tickets:  # a 5.2 ticket gives all its MIs, a 5.1 ticket only its shared (client tools) ones
-        own = ticket["release"] == "5.2"
-        mis_52 += [mi for mi in (ticket["mi_ids"] if own else ticket.get("shared_mi_ids", [])) if mi not in mis_52]
-    # a client tools / salt PR without any MI (a PR-only delivery) is also a 5.2 plan
-    prs_52 = any(pr not in t.get("packages_prs", []) or t["release"] == "5.2" for t in tickets for pr in t.get("slfo_prs", []))
-    if mis_52 or prs_52:
-        plan["5.2"] = mis_52
+    """release -> MI ids: the MIs of the tickets of that release plus the shared (client tools) MIs of the other
+    tickets. The server/proxy MU of a ticket never goes to the other release. A release with a client tools / salt
+    PR but no MI (PR-only delivery) has an empty list."""
+    plan: dict[str, list[str]] = {}
+    for release in RELEASES:
+        mis: list[str] = []
+        for ticket in tickets:
+            own = ticket["release"] == release
+            mis += [mi for mi in (ticket["mi_ids"] if own else ticket.get("shared_mi_ids", [])) if mi not in mis]
+        prs = any(t["release"] == release or pr not in t.get("packages_prs", []) for t in tickets for pr in t.get("slfo_prs", []))
+        if mis or prs:
+            plan[release] = mis
     return plan
 
 

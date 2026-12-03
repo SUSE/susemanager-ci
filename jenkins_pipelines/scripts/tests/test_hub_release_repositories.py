@@ -112,25 +112,26 @@ class TestSharedClientTools(unittest.TestCase):
 
 
 class TestPlan(unittest.TestCase):
-    T51 = {"release": "5.1", "mi_ids": ["46932"]}
-    T52 = {"release": "5.2", "mi_ids": ["47441", "47565"]}
+    """Each release gets the MIs of its own tickets plus the shared (client tools) MIs of the other tickets."""
+    T51 = {"release": "5.1", "mi_ids": ["46932"], "shared_mi_ids": []}
+    T52 = {"release": "5.2", "mi_ids": ["47441", "47565", "47560"], "shared_mi_ids": ["47441", "47565"]}
 
     def test_two_tickets(self):
         plan = h.plan_releases([self.T51, self.T52])
-        self.assertEqual(plan["5.1"], ["46932", "47441", "47565"])
-        self.assertEqual(plan["5.2"], ["47441", "47565"])
+        self.assertEqual(plan["5.1"], ["46932", "47441", "47565"])  # the 5.2 server MU (47560) stays with 5.2
+        self.assertEqual(plan["5.2"], ["47441", "47565", "47560"])
 
-    def test_only_52_ticket_feeds_both_releases(self):
-        self.assertEqual(h.plan_releases([self.T52]), {"5.1": ["47441", "47565"], "5.2": ["47441", "47565"]})
+    def test_only_52_ticket_feeds_both_releases_with_its_client_tools(self):
+        self.assertEqual(h.plan_releases([self.T52]), {"5.1": ["47441", "47565"], "5.2": ["47441", "47565", "47560"]})
 
     def test_only_51_ticket_gives_no_52_file(self):
         self.assertEqual(h.plan_releases([self.T51]), {"5.1": ["46932"]})
 
     def test_overlapping_mis_are_listed_once_in_order(self):
-        t51 = {"release": "5.1", "mi_ids": ["46932", "47441"]}
+        t51 = {"release": "5.1", "mi_ids": ["46932", "47441"], "shared_mi_ids": ["47441"]}
         plan = h.plan_releases([t51, self.T52])
         self.assertEqual(plan["5.1"], ["46932", "47441", "47565"])
-        self.assertEqual(plan["5.2"], ["47441", "47565"])
+        self.assertEqual(plan["5.2"], ["47441", "47565", "47560"])
 
     def test_no_ticket_gives_empty_plan(self):
         self.assertEqual(h.plan_releases([]), {})

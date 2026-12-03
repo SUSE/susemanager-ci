@@ -311,11 +311,15 @@ def split_gate(gate: dict, release: str) -> dict:
     return part
 
 
+def conflict_text(key: str) -> str:
+    return f"{key}: repositories differ between the sles and micro runs"
+
+
 def reasons_of(gate: dict) -> list[str]:
     """Why a version cannot start, one plain sentence each (read by people and by Fistron)."""
     return (gate["blockers"]
             + [f"MI {mi} has no repository" for mis in gate["missing"].values() for mi in mis]
-            + [w for ws in gate["merge_warnings"].values() for w in ws]
+            + [conflict_text(k) for ks in gate["merge_warnings"].values() for k in ks]
             + [f"{target}: {', '.join(pkgs)} missing" for per in gate["missing_packages"].values() for target, pkgs in per.items()]
             + [f"{target}: {i['package']} built {i['build_time']} (too old)"
                for per in gate["stale_packages"].values() for target, items in per.items() for i in items]
@@ -336,7 +340,8 @@ def render_cards(gate: dict, e) -> str:
         return f"<div><h3>{label} · {title}</h3><ul>{rows}</ul></div>"
     stopped = bool(gate["blockers"])
     return (card("Repository", [f"MI {mi} ({rel}) has no repository" for rel, mis in gate["missing"].items() for mi in mis]
-                 + [f"{rel}: {w}" for rel, ws in gate["merge_warnings"].items() for w in ws])
+                 + [f"{rel}: {conflict_text(k)}" for rel, ks in gate["merge_warnings"].items() for k in ks]
+                 + [b for b in gate["blockers"] if "look released" in b])
             + card("Package list", [f"{rel}: {target} missing {', '.join(pkgs)}" for rel, per in gate["missing_packages"].items()
                                     for target, pkgs in per.items()], stopped)
             + card("Date", [f"{rel}: {target} {i['package']} built {i['build_time']}" for rel, per in gate["stale_packages"].items()
@@ -364,7 +369,7 @@ def render_report(gate: dict, sets: dict) -> str:
                 out += [f"<li>{label} on {e(target)}: {e(json.dumps(items))}</li>" for target, items in per_target.items()]
             out += [f"<li>blocker: {e(b)}</li>" for b in gate["blockers"] if b.startswith(release)]
             out += [f"<li>MI without repository: {e(mi)}</li>" for mi in gate["missing"][release]]
-            out += [f"<li>merge warning: {e(w)}</li>" for w in gate["merge_warnings"][release]]
+            out += [f"<li>merge warning: {e(conflict_text(k))}</li>" for k in gate["merge_warnings"][release]]
             out.append("</ul><h3>Repository set</h3><table border=1><tr><th>Target</th><th>Key</th><th>URL</th></tr>")
             out += [f"<tr><td>{e(target)}</td><td>{e(key)}</td><td>{e(url)}</td></tr>"
                     for target, repos in sorted(repository_set.items()) for key, url in sorted(repos.items())]
@@ -381,9 +386,12 @@ class Parser(argparse.ArgumentParser):
 
 def main(argv=None) -> int:
     # --outdir first, so that even an argument error can write its gate.json
-    where = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    where = Parser(add_help=False, allow_abbrev=False)
     where.add_argument("--outdir", default="bv-prepare")
-    outdir = Path(where.parse_known_args(argv)[0].outdir)
+    try:
+        outdir = Path(where.parse_known_args(argv)[0].outdir)
+    except SystemExit:  # "--outdir" without a value: the main parser reports it, in the default directory
+        outdir = Path("bv-prepare")
     parser = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jira", nargs="+", required=True, metavar="KEY[=REL]",
                         help="one or two release tickets; give it as --jira=\"KEY KEY\" when the text comes from a user")
@@ -415,6 +423,8 @@ def main(argv=None) -> int:
         gate = {"status": "broken", "error": str(e.code)}
     except Exception as e:  # noqa: BLE001 - n8n reads gate.json also for FAILURE builds
         gate = {"status": "broken", "error": f"{type(e).__name__}: {e}"}
+    gate["can_start"] = gate["status"] == "green"
+    gate["reasons"] = [gate["error"]] if "error" in gate else reasons_of(gate)
     (outdir / "gate.json").write_text(json.dumps(gate, indent=2, sort_keys=True), encoding="utf-8")
     (outdir / "report.html").write_text(render_report(gate, sets), encoding="utf-8")
     if "error" not in gate:

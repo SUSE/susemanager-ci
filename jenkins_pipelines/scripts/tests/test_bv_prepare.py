@@ -495,9 +495,16 @@ class TestGateCards(unittest.TestCase):
         self.assertIn("NOT CHECKED · Date", page)
 
     def test_merge_conflicts_block_the_repository_card(self):
-        page = self.cards(self.gate(status="blocked", merge_warnings={"5.1": ["key slmicro61 differs between sles and micro"]}))
+        page = self.cards(self.gate(status="blocked", merge_warnings={"5.1": ["slmicro61_minion"]}))
         self.assertIn("BLOCK · Repository", page)
-        self.assertIn("differs between sles and micro", page)
+        self.assertIn("slmicro61_minion: repositories differ between the sles and micro runs", page)
+
+    def test_a_released_ticket_blocks_the_repository_card_and_stops_the_others(self):
+        blocker = "5.1: the ticket(s) look released, SLFO PullRequest 372 is gone from IBS (its repositories are deleted once released)"
+        page = self.cards(self.gate(status="blocked", blockers=[blocker]))
+        self.assertIn("BLOCK · Repository", page)
+        self.assertIn("NOT CHECKED · Package list", page)
+        self.assertIn("NOT CHECKED · Date", page)
 
     def test_missing_and_stale_packages_block_their_cards(self):
         page = self.cards(self.gate(status="blocked", missing_packages={"5.1": {"rhel9_minion": ["mgrctl"]}},
@@ -531,12 +538,13 @@ class TestCanStart(TestGateCards):
         row = "|SL Micro 6.2|vm and bare metal images|{color:#de350b}NOT READY{color}| | |"
         part = self.split(self.gate(
             status="blocked", blockers=["5.1: no expected-package file x", "5.2: other"], not_ready_rows={"5.1": [row]},
-            missing={"5.1": ["46932"]}, merge_warnings={"5.1": ["key differs"]},
+            missing={"5.1": ["46932"]}, merge_warnings={"5.1": ["slmicro61_minion"]},
             missing_packages={"5.1": {"rhel9_minion": ["mgrctl"]}},
             stale_packages={"5.1": {"rhel9_minion": [{"package": "spacecmd", "build_time": "2026-01-01"}]}}))
         self.assertFalse(part["can_start"])
         self.assertEqual(part["reasons"], [
-            "5.1: no expected-package file x", "MI 46932 has no repository", "key differs",
+            "5.1: no expected-package file x", "MI 46932 has no repository",
+            "slmicro61_minion: repositories differ between the sles and micro runs",
             "rhel9_minion: mgrctl missing", "rhel9_minion: spacecmd built 2026-01-01 (too old)",
             "SL Micro 6.2 | vm and bare metal images | NOT READY"])
 
@@ -628,6 +636,36 @@ class TestPrOnlyDelivery(BvPrepareCase):
         keys_52 = {k for repos in json.loads((self.out / "hub-5.2-custom_repositories.json").read_text()).values() for k in repos}
         self.assertTrue(any(k.startswith("slfo_pr_9674_") for k in keys_52))
         self.assertNotIn("46932", keys_52)  # the 5.1 server MU stays with 5.1
+
+
+class TestCombinedGateAndEarlyErrors(BvPrepareCase):
+    def test_combined_gate_has_the_decision_fields(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], ["PullRequest:/9672:/SLES"])
+        self.run_job(server, "--jira", "MSQA-1061", "--releases", "5.1")
+        gate = self.gate()
+        self.assertEqual((gate["can_start"], gate["reasons"]), (False, ["MI 46932 has no repository"]))
+
+    def test_green_combined_gate_can_start(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], ["/Maintenance:/46932/", "PullRequest:/9672:/SLES"])
+        self.expected({})
+        self.run_job(server, "--jira", "MSQA-1061", "--releases", "5.1")
+        gate = self.gate()
+        self.assertEqual((gate["can_start"], gate["reasons"]), (True, []))
+
+    def test_broken_gate_cannot_start_and_says_why(self):
+        self.run_job(self.serve([], []), "--jira", "MSQA-1")
+        gate = self.gate()
+        self.assertFalse(gate["can_start"])
+        self.assertEqual(gate["reasons"], [gate["error"]])
+
+    def test_outdir_without_a_value_is_a_broken_gate_in_the_default_directory(self):
+        server = self.serve([], [])
+        env = {**os.environ, "JIRA_URL": server.url, "JIRA_API_TOKEN": "t"}
+        result = subprocess.run([sys.executable, str(SCRIPT), "--jira", "MSQA-1", "--outdir"], cwd=self.tmp.name, env=env,
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        gate = json.loads((Path(self.tmp.name) / "bv-prepare" / "gate.json").read_text())
+        self.assertEqual(gate["status"], "broken")
 
 
 class TestDueDateOfAReleaseWithItsOwnTicket(BvPrepareCase):
