@@ -1,0 +1,51 @@
+name: Pipelines validation
+
+on:
+  pull_request:
+    paths:
+      - 'jenkins_pipelines/**'
+      - 'terracumber_config/**'
+      - '.github/workflows/pipelines-validation.yml'
+      - '.github/workflows/pipelines-validation/**'
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run of the previous one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  groovy:
+    name: Syntax of the pipelines and shellcheck of their shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+        with:
+          persist-credentials: false
+      # The check must refuse what is wrong, or it would say "valid" for anything
+      - name: Self-test of the check
+        run: .github/workflows/pipelines-validation/validate.sh --self-test
+      - name: Check the pipelines and the job definitions
+        run: .github/workflows/pipelines-validation/validate.sh --shell-dir "$RUNNER_TEMP/shell"
+      # Errors fail, warnings are annotations on the lines of the pipelines
+      - name: Shellcheck of the shell of the sh steps
+        run: python3 .github/workflows/pipelines-validation/shellcheck_report.py "$RUNNER_TEMP/shell"
+
+  references:
+    name: What the pipelines refer to
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #v6.0.0
+        with:
+          python-version: '3.11'
+      - name: Unit tests of the check
+        run: python3 -m unittest discover -s .github/workflows/pipelines-validation/tests -v
+      - name: Check the loaded files, the paths and the json files
+        run: python3 .github/workflows/pipelines-validation/check_references.py
