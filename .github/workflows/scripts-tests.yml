@@ -6,6 +6,9 @@ on:
       - 'jenkins_pipelines/scripts/**'
       - '.github/workflows/scripts-tests.yml'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
