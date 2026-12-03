@@ -5,15 +5,15 @@ ENVIRONMENT_CONFIGURATION = {
     name = "controller"
   }
   server_containerized = {
-    mac   = "aa:b2:93:01:01:8d"
-    name  = "server"
-    image = "slmicro61o"
+    mac             = "aa:b2:93:01:01:8d"
+    name            = "server"
+    image           = "slmicro61o"
     string_registry = true
   }
   proxy_containerized = {
-    mac   = "aa:b2:93:01:01:8e"
-    name  = "proxy"
-    image = "slmicro61o"
+    mac             = "aa:b2:93:01:01:8e"
+    name            = "proxy"
+    image           = "slmicro61o"
     string_registry = true
   }
 

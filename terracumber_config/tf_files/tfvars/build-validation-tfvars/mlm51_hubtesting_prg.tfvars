@@ -61,14 +61,14 @@ ENVIRONMENT_CONFIGURATION = {
     name = "rocky10-minion"
   }
   monitoring_server = {
-    mac  = "aa:b2:93:01:01:db"
-    name = "monitoring"
+    mac   = "aa:b2:93:01:01:db"
+    name  = "monitoring"
     image = "sles15sp7o"
   }
 
-  product_version      = "5.1-released"
-  name_prefix          = "mlm-bv-51-hubtesting-"
-  url_prefix           = "https://jenkins.mgr.suse.de/job/manager-qe-test-hub-acceptance-tests"
+  product_version = "5.1-released"
+  name_prefix     = "mlm-bv-51-hubtesting-"
+  url_prefix      = "https://jenkins.mgr.suse.de/job/manager-qe-test-hub-acceptance-tests"
 }
 BASE_CONFIGURATIONS = {
   base_core = {

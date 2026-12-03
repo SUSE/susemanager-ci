@@ -1,57 +1,57 @@
 // Mandatory variables for terracumber
 variable "URL_PREFIX" {
-  type = string
+  type    = string
   default = "https://ci.suse.de/view/Manager/view/Uyuni/job/uyuni-master-dev-acceptance-tests-RKE2"
 }
 
 // Not really used as this is for --runall parameter, and we run cucumber step by step
 variable "CUCUMBER_COMMAND" {
-  type = string
+  type    = string
   default = "export PRODUCT='Uyuni' && run-testsuite"
 }
 
 variable "CUCUMBER_GITREPO" {
-  type = string
+  type    = string
   default = "https://github.com/uyuni-project/uyuni.git"
 }
 
 variable "CUCUMBER_BRANCH" {
-  type = string
+  type    = string
   default = "master"
 }
 
 variable "CUCUMBER_RESULTS" {
-  type = string
+  type    = string
   default = "/root/spacewalk/testsuite"
 }
 
 variable "MAIL_SUBJECT" {
-  type = string
+  type    = string
   default = "Results Uyuni-Master RKE2 Benchmark $status: $tests scenarios ($failures failed, $errors errors, $skipped skipped, $passed passed)"
 }
 
 variable "MAIL_TEMPLATE" {
-  type = string
+  type    = string
   default = "../mail_templates/mail-template-jenkins.txt"
 }
 
 variable "MAIL_SUBJECT_ENV_FAIL" {
-  type = string
+  type    = string
   default = "Results Uyuni-Master RKE2 Benchmark: Environment setup failed"
 }
 
 variable "MAIL_TEMPLATE_ENV_FAIL" {
-  type = string
+  type    = string
   default = "../mail_templates/mail-template-jenkins-env-fail.txt"
 }
 
 variable "MAIL_FROM" {
-  type = string
+  type    = string
   default = "jenkins@suse.de"
 }
 
 variable "MAIL_TO" {
-  type = string
+  type    = string
   default = "galaxy-ci@suse.de"
 }
 
@@ -65,12 +65,12 @@ variable "SCC_PASSWORD" {
 }
 
 variable "GIT_USER" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
 variable "GIT_PASSWORD" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
@@ -78,7 +78,7 @@ terraform {
   required_version = ">= 1.6.0"
   required_providers {
     libvirt = {
-      source = "dmacvicar/libvirt"
+      source  = "dmacvicar/libvirt"
       version = "0.8.3"
     }
   }
@@ -94,13 +94,13 @@ module "cucumber_testsuite" {
   product_version = "uyuni-master"
 
   // Kubernetes variables
-  kubernetes                     = true
-  use_devel_oci                  = false
-  deploy_coco_attestation        = false
-  deploy_saline                  = false
-  deploy_tftp                    = false
-  install_kubectl_helm           = false
-  kubeconfig_path                = null
+  kubernetes              = true
+  use_devel_oci           = false
+  deploy_coco_attestation = false
+  deploy_saline           = false
+  deploy_tftp             = false
+  install_kubectl_helm    = false
+  kubeconfig_path         = null
 
   // Cucumber repository configuration for the controller
   git_username = var.GIT_USER
@@ -113,13 +113,13 @@ module "cucumber_testsuite" {
 
   images = ["tumbleweedo", "opensuse160o"]
 
-  use_avahi    = false
-  name_prefix  = "uyuni-benchmark-master-"
-  domain       = "mgr.slc1.suse.org"
-  from_email   = "root@suse.de"
-  
-  mirror                   = "minima-mirror-ci-bv.mgr.slc1.suse.org"
-  use_mirror_images        = true
+  use_avahi   = false
+  name_prefix = "uyuni-benchmark-master-"
+  domain      = "mgr.slc1.suse.org"
+  from_email  = "root@suse.de"
+
+  mirror            = "minima-mirror-ci-bv.mgr.slc1.suse.org"
+  use_mirror_images = true
 
   # server_http_proxy = "http-proxy.mgr.slc1.suse.org:3128"
   custom_download_endpoint = "ftp://minima-mirror-ci-bv.mgr.slc1.suse.org:445"

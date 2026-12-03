@@ -27,11 +27,11 @@ ENVIRONMENT_CONFIGURATION = {
 }
 BASE_CONFIGURATIONS = {
   base_core = {
-    pool                = "ssd"
-    bridge              = "br1"
-    hypervisor          = "suma-11.mgr.suse.de"
-    additional_network  = null
-    images              = ["sles15sp7o", "opensuse160o", "slmicro62o"]
+    pool               = "ssd"
+    bridge             = "br1"
+    hypervisor         = "suma-11.mgr.suse.de"
+    additional_network = null
+    images             = ["sles15sp7o", "opensuse160o", "slmicro62o"]
   }
 }
 MAIL_SUBJECT          = "Results 5.2 SLE Update $status: $tests scenarios ($failures failed, $errors errors, $skipped skipped, $passed passed)"

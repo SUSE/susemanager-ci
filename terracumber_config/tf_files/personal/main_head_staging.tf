@@ -1,14 +1,14 @@
 variable "CONTAINER_REGISTRY" {
-  type = string
+  type        = string
   description = "Container repository for server and proxy"
-  default = "registry.suse.de"
+  default     = "registry.suse.de"
 }
 
 terraform {
   required_version = ">= 1.6.0"
   required_providers {
     libvirt = {
-      source = "dmacvicar/libvirt"
+      source  = "dmacvicar/libvirt"
       version = "0.8.3"
     }
   }
@@ -24,10 +24,10 @@ module "cucumber_testsuite" {
   product_version = "head-staging"
 
   // Cucumber repository configuration for the controller
-  git_username = var.GIT_USER
-  git_password = var.GIT_PASSWORD
-  git_repo     = var.CUCUMBER_GITREPO
-  branch       = var.CUCUMBER_BRANCH
+  git_username    = var.GIT_USER
+  git_password    = var.GIT_PASSWORD
+  git_repo        = var.CUCUMBER_GITREPO
+  branch          = var.CUCUMBER_BRANCH
   cc_ptf_username = var.SCC_PTF_USER
   cc_ptf_password = var.SCC_PTF_PASSWORD
 
@@ -50,8 +50,8 @@ module "cucumber_testsuite" {
 
   beta_enabled = false
 
-  mirror                   = "minima-mirror-ci-bv.mgr.suse.de"
-  use_mirror_images        = true
+  mirror            = "minima-mirror-ci-bv.mgr.suse.de"
+  use_mirror_images = true
 
   server_http_proxy        = "http-proxy.mgr.suse.de:3128"
   custom_download_endpoint = "ftp://minima-mirror-ci-bv.mgr.suse.de:445"
@@ -60,48 +60,48 @@ module "cucumber_testsuite" {
   host_settings = {
     controller = {
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["controller"]
-        vcpu = 4
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["controller"]
+        vcpu   = 4
         memory = 4096
       }
     }
     server_containerized = {
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["server"]
-        vcpu = 8
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["server"]
+        vcpu   = 8
         memory = 32768
       }
-      main_disk_size       = 500
-      large_deployment     = true
-      runtime              = "podman"
-      container_registry   = var.CONTAINER_REGISTRY
-      container_tag        = "latest"
+      main_disk_size     = 500
+      large_deployment   = true
+      runtime            = "podman"
+      container_registry = var.CONTAINER_REGISTRY
+      container_tag      = "latest"
     }
     proxy_containerized = {
       image = "slmicro62o"
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["proxy"]
-        vcpu = 2
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["proxy"]
+        vcpu   = 2
         memory = 2048
       }
-      main_disk_size = 200
-      runtime = "podman"
+      main_disk_size     = 200
+      runtime            = "podman"
       container_registry = var.CONTAINER_REGISTRY
-      container_tag = "latest"
+      container_tag      = "latest"
     }
     suse_minion = {
       image = "sles15sp7o"
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["suse-minion"]
-        vcpu = 2
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["suse-minion"]
+        vcpu   = 2
         memory = 2048
       }
     }
     suse_sshminion = {
       image = "sles15sp7o"
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["suse-sshminion"]
-        vcpu = 2
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["suse-sshminion"]
+        vcpu   = 2
         memory = 2048
       }
     }
@@ -111,23 +111,23 @@ module "cucumber_testsuite" {
         mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["rhlike-minion"]
         // Since start of May we have problems with the instance not booting after a restart if there is only a CPU and only 1024Mb for RAM
         // Also, openscap cannot run with less than 1.25 GB of RAM
-        vcpu = 2
+        vcpu   = 2
         memory = 2048
       }
     }
     deblike_minion = {
       image = "ubuntu2404o"
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["deblike-minion"]
-        vcpu = 2
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["deblike-minion"]
+        vcpu   = 2
         memory = 2048
       }
     }
     build_host = {
       image = "sles15sp7o"
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["build-host"]
-        vcpu = 2
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["build-host"]
+        vcpu   = 2
         memory = 2048
       }
     }
@@ -135,9 +135,9 @@ module "cucumber_testsuite" {
       image = "sles15sp7o"
     }
     dhcp_dns = {
-      name        = "dhcp-dns"
-      image       = "opensuse160o"
-      hypervisor  = {
+      name  = "dhcp-dns"
+      image = "opensuse160o"
+      hypervisor = {
         host        = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].hypervisor
         user        = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].dhcp_user
         private_key = file(pathexpand(var.HYPERVISOR_PRIVATE_SSH_KEY_PATH))

@@ -12,11 +12,11 @@ ENVIRONMENT_CONFIGURATION = {
       build-host     = "aa:b2:93:01:01:40"
       kvm-host       = "aa:b2:93:01:01:41"
     }
-    hypervisor          = "suma-05.mgr.suse.de"
-    pool                = "ktsamis_disks"
-    bridge              = "br0"
-    additional_network  = "192.168.10.0/24"
-    dhcp_user           = "root"
+    hypervisor         = "suma-05.mgr.suse.de"
+    pool               = "ktsamis_disks"
+    bridge             = "br0"
+    additional_network = "192.168.10.0/24"
+    dhcp_user          = "root"
   }
   eric = {
     mac = {
@@ -31,11 +31,11 @@ ENVIRONMENT_CONFIGURATION = {
       build-host     = "aa:b2:93:01:01:4c"
       kvm-host       = "aa:b2:93:01:01:4d"
     }
-    hypervisor          = "suma-05.mgr.suse.de"
-    pool                = "ebischoff_disks"
-    bridge              = "br0"
-    additional_network  = "192.168.11.0/24"
-    dhcp_user           = "root"
+    hypervisor         = "suma-05.mgr.suse.de"
+    pool               = "ebischoff_disks"
+    bridge             = "br0"
+    additional_network = "192.168.11.0/24"
+    dhcp_user          = "root"
   }
   martin = {
     mac = {
@@ -50,11 +50,11 @@ ENVIRONMENT_CONFIGURATION = {
       build-host     = "aa:b2:93:01:01:64"
       kvm-host       = "aa:b2:93:01:01:65"
     }
-    hypervisor          = "suma-05.mgr.suse.de"
-    pool                = "mkoci_disks"
-    bridge              = "br0"
-    additional_network  = "192.168.13.0/24"
-    dhcp_user           = "root"
+    hypervisor         = "suma-05.mgr.suse.de"
+    pool               = "mkoci_disks"
+    bridge             = "br0"
+    additional_network = "192.168.13.0/24"
+    dhcp_user          = "root"
   }
   dominik = {
     mac = {
@@ -69,11 +69,11 @@ ENVIRONMENT_CONFIGURATION = {
       build-host     = "aa:b2:93:01:01:70"
       kvm-host       = "aa:b2:93:01:01:71"
     }
-    hypervisor          = "suma-05.mgr.suse.de"
-    pool                = "dgedon_disks"
-    bridge              = "br0"
-    additional_network  = "192.168.14.0/24"
-    dhcp_user           = "root"
+    hypervisor         = "suma-05.mgr.suse.de"
+    pool               = "dgedon_disks"
+    bridge             = "br0"
+    additional_network = "192.168.14.0/24"
+    dhcp_user          = "root"
   }
   paolo = {
     mac = {
@@ -88,11 +88,11 @@ ENVIRONMENT_CONFIGURATION = {
       build-host     = "aa:b2:93:01:01:7c"
       kvm-host       = "aa:b2:93:01:01:7d"
     }
-    hypervisor          = "suma-05.mgr.suse.de"
-    pool                = "pinvernizzi_disks"
-    bridge              = "br0"
-    additional_network  = "192.168.15.0/24"
-    dhcp_user           = "root"
+    hypervisor         = "suma-05.mgr.suse.de"
+    pool               = "pinvernizzi_disks"
+    bridge             = "br0"
+    additional_network = "192.168.15.0/24"
+    dhcp_user          = "root"
   }
   apprentice = {
     mac = {
@@ -107,11 +107,11 @@ ENVIRONMENT_CONFIGURATION = {
       build-host     = "aa:b2:93:01:01:88"
       kvm-host       = "aa:b2:93:01:01:89"
     }
-    hypervisor          = "suma-05.mgr.suse.de"
-    pool                = "apprentice_disks"
-    bridge              = "br0"
-    additional_network  = "192.168.16.0/24"
-    dhcp_user           = "root"
+    hypervisor         = "suma-05.mgr.suse.de"
+    pool               = "apprentice_disks"
+    bridge             = "br0"
+    additional_network = "192.168.16.0/24"
+    dhcp_user          = "root"
   }
   maxime = {
     mac = {
@@ -126,11 +126,11 @@ ENVIRONMENT_CONFIGURATION = {
       build-host     = "aa:b2:93:01:01:94"
       kvm-host       = "aa:b2:93:01:01:95"
     }
-    hypervisor          = "suma-05.mgr.suse.de"
-    pool                = "mnoel_disks"
-    bridge              = "br0"
-    additional_network  = "192.168.17.0/24"
-    dhcp_user           = "root"
+    hypervisor         = "suma-05.mgr.suse.de"
+    pool               = "mnoel_disks"
+    bridge             = "br0"
+    additional_network = "192.168.17.0/24"
+    dhcp_user          = "root"
   }
   ales = {
     mac = {
@@ -145,11 +145,11 @@ ENVIRONMENT_CONFIGURATION = {
       build-host     = "aa:b2:93:01:01:ac"
       kvm-host       = "aa:b2:93:01:01:ad"
     }
-    hypervisor          = "suma-05.mgr.suse.de"
-    pool                = "amarecek_disks"
-    bridge              = "br0"
-    additional_network  = "192.168.19.0/24"
-    dhcp_user           = "root"
+    hypervisor         = "suma-05.mgr.suse.de"
+    pool               = "amarecek_disks"
+    bridge             = "br0"
+    additional_network = "192.168.19.0/24"
+    dhcp_user          = "root"
   }
   nanuk = {
     mac = {
@@ -164,11 +164,11 @@ ENVIRONMENT_CONFIGURATION = {
       build-host     = "aa:b2:93:01:01:b8"
       kvm-host       = "aa:b2:93:01:01:b9"
     }
-    hypervisor          = "suma-05.mgr.suse.de"
-    pool                = "nkrinner_disks"
-    bridge              = "br0"
-    additional_network  = "192.168.20.0/24"
-    dhcp_user           = "root"
+    hypervisor         = "suma-05.mgr.suse.de"
+    pool               = "nkrinner_disks"
+    bridge             = "br0"
+    additional_network = "192.168.20.0/24"
+    dhcp_user          = "root"
   }
   mlm-test-ai = {
     mac = {
@@ -182,10 +182,10 @@ ENVIRONMENT_CONFIGURATION = {
       deblike-minion = "aa:b2:93:01:00:8b"
       build-host     = "aa:b2:93:01:00:8d"
     }
-    hypervisor          = "suma-09.mgr.suse.de"
-    pool                = "ygutierrez_disks"
-    bridge              = "br0"
-    additional_network  = "192.168.30.0/24"
-    dhcp_user           = "root"
+    hypervisor         = "suma-09.mgr.suse.de"
+    pool               = "ygutierrez_disks"
+    bridge             = "br0"
+    additional_network = "192.168.30.0/24"
+    dhcp_user          = "root"
   }
 }

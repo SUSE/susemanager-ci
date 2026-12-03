@@ -1,57 +1,57 @@
 // Mandatory variables for terracumber
 variable "URL_PREFIX" {
-  type = string
+  type    = string
   default = "https://ci.suse.de/view/Manager/view/Uyuni/job/uyuni-master-dev-acceptance-tests-code-coverage"
 }
 
 // Not really used as this is for --runall parameter, and we run cucumber step by step
 variable "CUCUMBER_COMMAND" {
-  type = string
+  type    = string
   default = "export PRODUCT='Uyuni' && run-testsuite"
 }
 
 variable "CUCUMBER_GITREPO" {
-  type = string
+  type    = string
   default = "https://github.com/uyuni-project/uyuni.git"
 }
 
 variable "CUCUMBER_BRANCH" {
-  type = string
+  type    = string
   default = "master"
 }
 
 variable "CUCUMBER_RESULTS" {
-  type = string
+  type    = string
   default = "/root/spacewalk/testsuite"
 }
 
 variable "MAIL_SUBJECT" {
-  type = string
+  type    = string
   default = "Results Uyuni-Master-test-code-coverage $status: $tests scenarios ($failures failed, $errors errors, $skipped skipped, $passed passed)"
 }
 
 variable "MAIL_TEMPLATE" {
-  type = string
+  type    = string
   default = "../mail_templates/mail-template-jenkins.txt"
 }
 
 variable "MAIL_SUBJECT_ENV_FAIL" {
-  type = string
+  type    = string
   default = "Results Uyuni-Master Code Coverage: Environment setup failed"
 }
 
 variable "MAIL_TEMPLATE_ENV_FAIL" {
-  type = string
+  type    = string
   default = "../mail_templates/mail-template-jenkins-env-fail.txt"
 }
 
 variable "MAIL_FROM" {
-  type = string
+  type    = string
   default = "jenkins@suse.de"
 }
 
 variable "MAIL_TO" {
-  type = string
+  type    = string
   default = "galaxy-ci@suse.de"
 }
 
@@ -65,27 +65,27 @@ variable "SCC_PASSWORD" {
 }
 
 variable "GIT_USER" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
 variable "GIT_PASSWORD" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
 variable "REDIS_HOST" {
-  type = string
+  type    = string
   default = null
 }
 
 variable "REDIS_USERNAME" {
-  type = string
+  type    = string
   default = null
 }
 
 variable "REDIS_PASSWORD" {
-  type = string
+  type    = string
   default = null
 }
 
@@ -93,7 +93,7 @@ terraform {
   required_version = ">= 1.6.0"
   required_providers {
     libvirt = {
-      source = "dmacvicar/libvirt"
+      source  = "dmacvicar/libvirt"
       version = "0.8.3"
     }
   }
@@ -119,19 +119,19 @@ module "cucumber_testsuite" {
 
   images = ["rocky10o", "opensuse160o", "ubuntu2404o", "sles15sp7o", "tumbleweedo"]
 
-  use_avahi    = false
-  name_prefix  = "suma-codecov-"
-  domain       = "mgr.slc1.suse.org"
-  from_email   = "root@suse.com"
+  use_avahi   = false
+  name_prefix = "suma-codecov-"
+  domain      = "mgr.slc1.suse.org"
+  from_email  = "root@suse.com"
 
-  mirror                   = "minima-mirror-ci-bv.mgr.slc1.suse.org"
-  use_mirror_images        = true
-  
-  no_auth_registry = "registry.mgr.slc1.suse.org"
-  auth_registry      = "registry.mgr.slc1.suse.org:5000/cucutest"
+  mirror            = "minima-mirror-ci-bv.mgr.slc1.suse.org"
+  use_mirror_images = true
+
+  no_auth_registry       = "registry.mgr.slc1.suse.org"
+  auth_registry          = "registry.mgr.slc1.suse.org:5000/cucutest"
   auth_registry_username = "cucutest"
   auth_registry_password = "cucusecret"
-  git_profiles_repo = "https://github.com/uyuni-project/uyuni.git#:testsuite/features/profiles/temporary"
+  git_profiles_repo      = "https://github.com/uyuni-project/uyuni.git#:testsuite/features/profiles/temporary"
 
   # server_http_proxy = "http-proxy.mgr.slc1.suse.org:3128"
   custom_download_endpoint = "ftp://minima-mirror-ci-bv.mgr.slc1.suse.org:445"
@@ -139,76 +139,76 @@ module "cucumber_testsuite" {
   host_settings = {
     controller = {
       provider_settings = {
-        mac = "aa:b2:92:04:00:f0"
-        memory = 16384
-        vcpu = 6
+        mac       = "aa:b2:92:04:00:f0"
+        memory    = 16384
+        vcpu      = 6
         cpu_model = "host-passthrough"
       }
     }
     server_containerized = {
       provider_settings = {
-        mac = "aa:b2:92:04:00:f1"
+        mac    = "aa:b2:92:04:00:f1"
         memory = 65536
-        vcpu = 6
+        vcpu   = 6
       }
-      runtime               = "podman"
-      container_registry    = "registry.opensuse.org/systemsmanagement/uyuni/master/containerfile"
-      container_tag         = "latest"
-      main_disk_size        = 40
-      repository_disk_size  = 250
-      database_disk_size    = 60
-      large_deployment      = true
+      runtime              = "podman"
+      container_registry   = "registry.opensuse.org/systemsmanagement/uyuni/master/containerfile"
+      container_tag        = "latest"
+      main_disk_size       = 40
+      repository_disk_size = 250
+      database_disk_size   = 60
+      large_deployment     = true
     }
     proxy_containerized = {
       provider_settings = {
-        mac = "aa:b2:92:04:00:f2"
+        mac    = "aa:b2:92:04:00:f2"
         memory = 16384
       }
-      runtime               = "podman"
-      container_registry    = "registry.opensuse.org/systemsmanagement/uyuni/master/containerfile"
-      container_tag         = "latest"
+      runtime            = "podman"
+      container_registry = "registry.opensuse.org/systemsmanagement/uyuni/master/containerfile"
+      container_tag      = "latest"
     }
     suse_minion = {
       image = "tumbleweedo"
       provider_settings = {
-        mac = "aa:b2:92:04:00:f4"
+        mac    = "aa:b2:92:04:00:f4"
         memory = 4096
       }
     }
     suse_sshminion = {
       image = "tumbleweedo"
       provider_settings = {
-        mac = "aa:b2:92:04:00:f5"
+        mac    = "aa:b2:92:04:00:f5"
         memory = 4096
       }
     }
     rhlike_minion = {
       image = "rocky10o"
       provider_settings = {
-        mac = "aa:b2:92:04:00:f6"
+        mac    = "aa:b2:92:04:00:f6"
         memory = 4096
-        vcpu = 2
+        vcpu   = 2
       }
     }
     deblike_minion = {
       image = "ubuntu2404o"
       provider_settings = {
-        mac = "aa:b2:92:04:00:f7"
+        mac    = "aa:b2:92:04:00:f7"
         memory = 4096
       }
     }
     build_host = {
-     image = "sles15sp7o"
-     provider_settings = {
-       mac = "aa:b2:92:04:00:f9"
-       memory = 4096
-     }
+      image = "sles15sp7o"
+      provider_settings = {
+        mac    = "aa:b2:92:04:00:f9"
+        memory = 4096
+      }
     }
     pxeboot_minion = {
-     image = "sles15sp7o"
+      image = "sles15sp7o"
     }
     dhcp_dns = {
-      name = "dhcp-dns"
+      name  = "dhcp-dns"
       image = "opensuse160o"
       hypervisor = {
         host        = "screwdriver.mgr.slc1.suse.org"
@@ -217,7 +217,7 @@ module "cucumber_testsuite" {
       }
     }
   }
-  
+
   provider_settings = {
     pool               = "ssd"
     network_name       = null
@@ -239,23 +239,23 @@ resource "null_resource" "configure_jacoco" {
       type     = "ssh"
       user     = "root"
       password = "linux"
-      host     = "${module.cucumber_testsuite.configuration.server.hostname}"
+      host     = module.cucumber_testsuite.configuration.server.hostname
     }
   }
 
   provisioner "remote-exec" {
-    inline = [ "echo export CODE_COVERAGE=true >> ~/.bashrc",
-               "echo export REDIS_HOST=${var.REDIS_HOST} >> ~/.bashrc",
-               "echo export REDIS_PORT=6379 >> ~/.bashrc",
-               "echo export REDIS_USERNAME=${var.REDIS_USERNAME} >> ~/.bashrc",
-               "echo export REDIS_PASSWORD=${var.REDIS_PASSWORD} >> ~/.bashrc",
-               "source ~/.bashrc"
-             ]
+    inline = ["echo export CODE_COVERAGE=true >> ~/.bashrc",
+      "echo export REDIS_HOST=${var.REDIS_HOST} >> ~/.bashrc",
+      "echo export REDIS_PORT=6379 >> ~/.bashrc",
+      "echo export REDIS_USERNAME=${var.REDIS_USERNAME} >> ~/.bashrc",
+      "echo export REDIS_PASSWORD=${var.REDIS_PASSWORD} >> ~/.bashrc",
+      "source ~/.bashrc"
+    ]
     connection {
       type     = "ssh"
       user     = "root"
       password = "linux"
-      host     = "${module.cucumber_testsuite.configuration.controller.hostname}"
+      host     = module.cucumber_testsuite.configuration.controller.hostname
     }
   }
 

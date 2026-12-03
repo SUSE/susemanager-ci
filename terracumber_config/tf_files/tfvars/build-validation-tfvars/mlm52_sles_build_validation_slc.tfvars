@@ -1,8 +1,8 @@
 ENVIRONMENT_CONFIGURATION = {
   # Core Infrastructure
   controller = {
-    mac  = "aa:b2:92:05:00:00"
-    name = "controller"
+    mac    = "aa:b2:92:05:00:00"
+    name   = "controller"
     memory = 24576
   }
   server_containerized = {
@@ -16,8 +16,8 @@ ENVIRONMENT_CONFIGURATION = {
     image = "sles15sp7o"
   }
   monitoring_server = {
-    mac  = "aa:b2:92:05:00:03"
-    name = "monitoring"
+    mac   = "aa:b2:92:05:00:03"
+    name  = "monitoring"
     image = "sles15sp7o"
   }
   sles15sp6_buildhost = {
@@ -318,14 +318,14 @@ ENVIRONMENT_CONFIGURATION = {
 
 BASE_CONFIGURATIONS = {
   base_core = {
-    images             = [ "opensuse160o", "sles15sp5o", "sles15sp7o" ]
+    images             = ["opensuse160o", "sles15sp5o", "sles15sp7o"]
     pool               = "ssd"
     bridge             = "br1"
     additional_network = null
     hypervisor         = "caladan.mgr.slc1.suse.org"
   }
   base_old_sle = {
-    images             = [ "sles12sp5o" ]
+    images             = ["sles12sp5o"]
     pool               = "ssd"
     bridge             = "br1"
     additional_network = null
@@ -333,42 +333,42 @@ BASE_CONFIGURATIONS = {
   }
   base_rhlike = {
     # alma10, oracle10, and rocky 10 cannot run in SLC (no x86_v3)
-    images             = [ "almalinux8o", "almalinux9o", "amazonlinux2023o", "centos7o", "libertylinux9o", "openeuler2403o", "oraclelinux9o", "rocky8o", "rocky9o" ]
+    images             = ["almalinux8o", "almalinux9o", "amazonlinux2023o", "centos7o", "libertylinux9o", "openeuler2403o", "oraclelinux9o", "rocky8o", "rocky9o"]
     pool               = "ssd"
     bridge             = "br1"
     additional_network = null
     hypervisor         = "tatooine.mgr.slc1.suse.org"
   }
   base_new_sle = {
-    images             = [ "sles15sp4o", "sles15sp5o", "sles15sp6o", "sles15sp7o", "sles160o", "sles161o", "slesforsap160o", "slesforsap161o", "slemicro53-ign", "slemicro54-ign", "slemicro55o", "slmicro60o", "slmicro61o", "slmicro62o" ]
+    images             = ["sles15sp4o", "sles15sp5o", "sles15sp6o", "sles15sp7o", "sles160o", "sles161o", "slesforsap160o", "slesforsap161o", "slemicro53-ign", "slemicro54-ign", "slemicro55o", "slmicro60o", "slmicro61o", "slmicro62o"]
     pool               = "ssd"
     bridge             = "br1"
     additional_network = null
     hypervisor         = "florina.mgr.slc1.suse.org"
   }
   base_retail = {
-    images             = [ "sles15sp6o", "sles15sp7o", "opensuse160o" ]
+    images             = ["sles15sp6o", "sles15sp7o", "opensuse160o"]
     pool               = "ssd"
     bridge             = "br1"
     additional_network = "192.168.52.0/24"
     hypervisor         = "terminus.mgr.slc1.suse.org"
   }
   base_deblike = {
-    images             = [ "ubuntu2204o", "ubuntu2404o", "ubuntu2604o", "debian13o" ]
+    images             = ["ubuntu2204o", "ubuntu2404o", "ubuntu2604o", "debian13o"]
     pool               = "ssd"
     bridge             = "br1"
     additional_network = null
     hypervisor         = "trantor.mgr.slc1.suse.org"
   }
   base_arm = {
-    images             = [ "opensuse161armo", "raspios13o" ]
+    images             = ["opensuse161armo", "raspios13o"]
     pool               = "ssd"
     bridge             = "br0"
     additional_network = null
     hypervisor         = "suma-arm.mgr.suse.de"
   }
   base_ppc = {
-    images             = [ "opensuse161ppco" ]
+    images             = ["opensuse161ppco"]
     pool               = "ssd"
     bridge             = "br0"
     additional_network = null

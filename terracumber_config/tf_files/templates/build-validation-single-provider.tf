@@ -103,42 +103,42 @@ module "build_validation_module" {
   zvm_admin_token  = var.ZVM_ADMIN_TOKEN
   s390_local_user  = var.S390_LOCAL_USER
 
-  git_user          = var.GIT_USER
-  git_password      = var.GIT_PASSWORD
-  cucumber_gitrepo  = var.CUCUMBER_GITREPO
-  cucumber_branch   = var.CUCUMBER_BRANCH
+  git_user         = var.GIT_USER
+  git_password     = var.GIT_PASSWORD
+  cucumber_gitrepo = var.CUCUMBER_GITREPO
+  cucumber_branch  = var.CUCUMBER_BRANCH
 
-  server_container_registry       = var.SERVER_CONTAINER_REGISTRY
-  server_container_image          = var.SERVER_CONTAINER_IMAGE
-  server_additional_repos         = var.SERVER_ADDITIONAL_REPOS
-  server_additional_repos_transactional = var.SERVER_ADDITIONAL_REPOS_TRANSACTIONAL
+  server_container_registry                 = var.SERVER_CONTAINER_REGISTRY
+  server_container_image                    = var.SERVER_CONTAINER_IMAGE
+  server_additional_repos                   = var.SERVER_ADDITIONAL_REPOS
+  server_additional_repos_transactional     = var.SERVER_ADDITIONAL_REPOS_TRANSACTIONAL
   server_additional_repos_non_transactional = var.SERVER_ADDITIONAL_REPOS_NON_TRANSACTIONAL
-  proxy_container_registry        = var.PROXY_CONTAINER_REGISTRY
-  proxy_additional_repos          = var.PROXY_ADDITIONAL_REPOS
-  proxy_additional_repos_transactional = var.PROXY_ADDITIONAL_REPOS_TRANSACTIONAL
-  proxy_additional_repos_non_transactional = var.PROXY_ADDITIONAL_REPOS_NON_TRANSACTIONAL
-  base_os                         = var.BASE_OS
-  hypervisor_private_ssh_key_path = var.HYPERVISOR_PRIVATE_SSH_KEY_PATH
-  controller_private_ssh_key_path = var.CONTROLLER_PRIVATE_SSH_KEY_PATH
-  controller_public_ssh_key_path  = var.CONTROLLER_PUBLIC_SSH_KEY_PATH
+  proxy_container_registry                  = var.PROXY_CONTAINER_REGISTRY
+  proxy_additional_repos                    = var.PROXY_ADDITIONAL_REPOS
+  proxy_additional_repos_transactional      = var.PROXY_ADDITIONAL_REPOS_TRANSACTIONAL
+  proxy_additional_repos_non_transactional  = var.PROXY_ADDITIONAL_REPOS_NON_TRANSACTIONAL
+  base_os                                   = var.BASE_OS
+  hypervisor_private_ssh_key_path           = var.HYPERVISOR_PRIVATE_SSH_KEY_PATH
+  controller_private_ssh_key_path           = var.CONTROLLER_PRIVATE_SSH_KEY_PATH
+  controller_public_ssh_key_path            = var.CONTROLLER_PUBLIC_SSH_KEY_PATH
 
   # Containerized server sizing and behavior, overridable from server_containerized in ENVIRONMENT_CONFIGURATION
-  server_containerized_memory                  = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.memory, 40960)
-  server_containerized_vcpu                    = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.vcpu, 10)
-  server_containerized_main_disk_size          = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.main_disk_size, 100)
-  server_containerized_repository_disk_size    = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.repository_disk_size, 3333)
-  server_containerized_database_disk_size      = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.database_disk_size, 300)
-  server_containerized_disable_auto_bootstrap  = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.disable_auto_bootstrap, true)
+  server_containerized_memory                    = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.memory, 40960)
+  server_containerized_vcpu                      = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.vcpu, 10)
+  server_containerized_main_disk_size            = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.main_disk_size, 100)
+  server_containerized_repository_disk_size      = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.repository_disk_size, 3333)
+  server_containerized_database_disk_size        = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.database_disk_size, 300)
+  server_containerized_disable_auto_bootstrap    = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.disable_auto_bootstrap, true)
   server_containerized_disable_auto_channel_sync = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.disable_auto_channel_sync, true)
-  server_containerized_use_os_released_updates = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.use_os_released_updates, true)
+  server_containerized_use_os_released_updates   = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.use_os_released_updates, true)
   # null = location default mirror, "" = no mirror
-  server_containerized_server_mounted_mirror   = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.server_mounted_mirror, null)
+  server_containerized_server_mounted_mirror = try(var.ENVIRONMENT_CONFIGURATION.server_containerized.server_mounted_mirror, null)
 }
 
 output "configuration" {
   sensitive = true
   value = {
-    controller  = module.build_validation_module.configuration.controller
-    server      = module.build_validation_module.configuration.server_configuration
+    controller = module.build_validation_module.configuration.controller
+    server     = module.build_validation_module.configuration.server_configuration
   }
 }
