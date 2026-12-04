@@ -54,4 +54,5 @@ write. The scripts were checked this way: 90-100 % of the mutants are killed.
 ## Known bugs
 
 The tests that show a bug of a script are marked `@unittest.expectedFailure` with a comment: they pass today, and fail when the
-bug is fixed, so the mark must go with the fix.
+bug is fixed, so the mark must go with the fix. Open: the SSH manager of the cleaner accepts every unknown host key
+(`AutoAddPolicy`, the CodeQL alerts `py/paramiko-missing-host-key-validation`).
