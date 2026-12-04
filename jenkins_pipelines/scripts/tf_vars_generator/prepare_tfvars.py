@@ -31,15 +31,27 @@ class TfvarsGenerator:
         self.data = {}
 
     # --- HCL FORMATTING ---
+    @staticmethod
+    def hcl_string(text):
+        """The content of an HCL string between quotes: a quoted string cannot hold a line feed, only its escape \\n"""
+        return (text.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\r', '\\r')
+                .replace('\t', '\\t'))
+
     def hcl_key(self, key, top_level=False):
         """Format an HCL object/map key safely."""
         key = str(key)
         if top_level:
             return key
-        if re.match(r'^[A-Za-z_][A-Za-z0-9_]*$', key):
+        if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', key):  # not match with $: it accepts a key that ends with a new line
             return key
-        safe_key = key.replace('\\', '\\\\').replace('"', '\\"')
-        return f'"{safe_key}"'
+        return f'"{self.hcl_string(key)}"'
+
+    def _to_inline_hcl(self, obj):
+        """An item of a list: an object is written in one line, { key = value, ... }, as HCL needs the braces there"""
+        if isinstance(obj, dict):
+            pairs = [f"{self.hcl_key(key)} = {self._to_inline_hcl(value)}" for key, value in obj.items()]
+            return "{ " + ", ".join(pairs) + " }" if pairs else "{}"
+        return self.to_hcl(obj, 0)
 
     def to_hcl(self, obj, indent_level=0):
         indent = "  " * indent_level
@@ -58,12 +70,11 @@ class TfvarsGenerator:
             return "\n".join(lines)
 
         elif isinstance(obj, list):
-            items = [self.to_hcl(item, 0) for item in obj]
+            items = [self._to_inline_hcl(item) for item in obj]
             return f"[{', '.join(items)}]"
 
         elif isinstance(obj, str):
-            safe_str = obj.replace('\\', '\\\\').replace('"', '\\"')
-            return f'"{safe_str}"'
+            return f'"{self.hcl_string(obj)}"'
 
         elif isinstance(obj, bool):
             return str(obj).lower()
@@ -84,7 +95,7 @@ class TfvarsGenerator:
         with open(file_path, 'r') as f:
             content = f.read()
 
-        user_start_pattern = re.compile(fr'^\s*{user}\s*=\s*{{', re.MULTILINE)
+        user_start_pattern = re.compile(fr'^\s*{re.escape(user)}\s*=\s*{{', re.MULTILINE)
         match = user_start_pattern.search(content)
         if not match:
             raise ValueError(f"User '{user}' not found in {file_path}")
@@ -132,14 +143,14 @@ class TfvarsGenerator:
             'server_containerized': {
                 'mac': macs.get("server", "MISSING"),
                 'name': "server",
-                'image': params.get("base_os", "slmicro61o"),
+                'image': params.get("base_os") or "slmicro61o",
             },
             'proxy_containerized': {
                 'mac': macs.get("proxy", "MISSING"),
                 'name': "proxy",
-                'image': params.get("base_os", "slmicro61o"),
+                'image': params.get("base_os") or "slmicro61o",
             },
-            'product_version': params.get("product_version", "5.1-released"),
+            'product_version': params.get("product_version") or "5.1-released",
             'name_prefix': f"{user}-",
         }
 
@@ -162,6 +173,12 @@ class TfvarsGenerator:
             }
         }
 
+    @staticmethod
+    def _unescape_hcl_string(text):
+        """The inverse of hcl_string: python-hcl2 gives the escapes of a string as they are written (\\n is two characters)"""
+        escapes = {'"': '"', '\\': '\\', 'n': '\n', 'r': '\r', 't': '\t'}
+        return re.sub(r'\\(["\\nrt])', lambda m: escapes[m.group(1)], text)
+
     def _normalize_hcl_value(self, value):
         """Strip extra HCL string delimiters that newer python-hcl2 versions include.
 
@@ -171,7 +188,7 @@ class TfvarsGenerator:
         """
         if isinstance(value, str):
             if len(value) >= 2 and value.startswith('"') and value.endswith('"'):
-                return value[1:-1].replace('\\"', '"').replace('\\\\', '\\')
+                return self._unescape_hcl_string(value[1:-1])
             return value
         elif isinstance(value, dict):
             # Keys carry the delimiters too (e.g. '"46932"'); without this hcl_key() re-escapes them to '"\"46932\""'
