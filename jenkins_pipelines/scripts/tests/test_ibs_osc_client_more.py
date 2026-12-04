@@ -116,6 +116,14 @@ class EmbargoTest(unittest.TestCase):
             result = self.client.mi_is_under_embargo('1234', **kwargs)
         return result, osc, pi
 
+    def test_no_deprecation_warning_for_the_attribute_element(self):
+        # `if element:` is deprecated since Python 3.12 (the truth value of an Element is whether it has children)
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            self._check(_attributes_xml('2026-06-20'))
+            self._check(_attributes_xml(None))
+
     def test_the_embargo_attribute_of_the_incident_is_read(self):
         _result, osc, _pi = self._check(_attributes_xml(None))
         osc.assert_called_once_with('meta attribute SUSE:Maintenance:1234')
