@@ -42,7 +42,7 @@ def run(params) {
                     }
                     dirs.each { tf_dir ->
                         withCreds {
-                            sh "${credInit}; cd ${tf_dir}; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
+                            sh "${credInit}; cd ${tf_dir} || exit 1; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
                         }
                         sh "rm -rf ${tf_dir}"
                     }
@@ -103,7 +103,7 @@ def run(params) {
 
                                 // The local mirror is recreated at every run
                                 withCreds {
-                                    sh "${credInit}; export TERRAFORM=${params.bin_path}; export TERRAFORM_PLUGINS=${params.bin_plugins_path}; ./terracumber-cli ${local_mirror_params} --logfile ${resultdirbuild}/sumaform-mirror-local.log --init --taint '.*(domain|main_disk).*' --runstep provision --sumaform-backend libvirt"
+                                    sh "${credInit}; export TERRAFORM=${params.bin_path}; export TERRAFORM_PLUGINS=${params.bin_plugins_path}; ./terracumber-cli ${local_mirror_params} --logfile ${resultdirbuild}/sumaform-mirror-local.log --timings-file ${resultdirbuild}/sumaform-mirror-local-timings.jsonl --graph-file ${resultdirbuild}/sumaform-mirror-local-graph.dot.gz --init --taint '.*(domain|main_disk).*' --runstep provision --sumaform-backend libvirt"
                                 }
                             }
                         }
@@ -130,7 +130,7 @@ def run(params) {
                             writeFile file: "${aws_infra_dir}/terraform.tfvars", text: aws_configuration, encoding: "UTF-8"
                             // The AWS infrastructure is persistent: no taint, existing resources are kept and only updated
                             withCreds {
-                                sh "${credInit}; export TERRAFORM=${params.bin_path}; export TERRAFORM_PLUGINS=${params.bin_plugins_path}; ./terracumber-cli ${aws_infra_params} --logfile ${resultdirbuild}/sumaform-mirror-aws.log --init --runstep provision --sumaform-backend aws"
+                                sh "${credInit}; export TERRAFORM=${params.bin_path}; export TERRAFORM_PLUGINS=${params.bin_plugins_path}; ./terracumber-cli ${aws_infra_params} --logfile ${resultdirbuild}/sumaform-mirror-aws.log --timings-file ${resultdirbuild}/sumaform-mirror-aws-timings.jsonl --graph-file ${resultdirbuild}/sumaform-mirror-aws-graph.dot.gz --init --runstep provision --sumaform-backend aws"
                             }
                         }
                     }
@@ -181,7 +181,8 @@ def run(params) {
             }
             finally {
                 stage('Save TF state') {
-                    archiveArtifacts artifacts: "results/sumaform-aws-infra/terraform.tfstate, results/sumaform-aws-infra/.terraform/**/*", allowEmptyArchive: true
+                    safe.run('deploy-report') { sh "test -f ${env.WORKSPACE}/results/sumaform-aws-infra/tools/deploy_report/deploy_report.py && python3 ${env.WORKSPACE}/results/sumaform-aws-infra/tools/deploy_report/deploy_report.py --folder ${env.WORKSPACE}/results/${env.BUILD_NUMBER} --parallelism ${params.deploy_parallelism ?: 10} || true" }
+                    archiveArtifacts artifacts: "results/sumaform-aws-infra/terraform.tfstate, results/sumaform-aws-infra/.terraform/**/*, results/${env.BUILD_NUMBER}/*-timings.jsonl, results/${env.BUILD_NUMBER}/*-deploy-report.txt, results/${env.BUILD_NUMBER}/*-graph.dot.gz", allowEmptyArchive: true
                 }
                 stage('Clean up old results') {
                     safe.run('clean-old-results') { sh "./clean-old-results -r ${resultdir}" }

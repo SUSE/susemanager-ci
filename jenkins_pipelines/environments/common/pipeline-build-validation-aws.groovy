@@ -78,7 +78,7 @@ def run(params) {
                         error("No terraform state in ${aws_dir} on this agent: nothing to destroy")
                     }
                     withCreds {
-                        sh "${credInit}; cd ${aws_dir}; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
+                        sh "${credInit}; cd ${aws_dir} || exit 1; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
                     }
                     sh "rm -rf ${aws_dir}"
                     currentBuild.description = "environment destroyed"
@@ -151,7 +151,7 @@ def run(params) {
                         sh "python3 ${tfvarsPrepareScript} ${scriptArgs}"
 
                         withCreds {
-                            sh "${credInit}; export TERRAFORM=${params.bin_path}; export TERRAFORM_PLUGINS=${params.bin_plugins_path}; ./terracumber-cli ${common_params} --logfile ${resultdirbuild}/sumaform-aws.log --init --taint '.*(domain|main_disk).*' --custom-repositories ${WORKSPACE}/custom_repositories.json --runstep provision --sumaform-backend aws"
+                            sh "${credInit}; export TERRAFORM=${params.bin_path}; export TERRAFORM_PLUGINS=${params.bin_plugins_path}; ./terracumber-cli ${common_params} --logfile ${resultdirbuild}/sumaform-aws.log --timings-file ${resultdirbuild}/sumaform-aws-timings.jsonl --graph-file ${resultdirbuild}/sumaform-aws-graph.dot.gz --init --taint '.*(domain|main_disk).*' --custom-repositories ${WORKSPACE}/custom_repositories.json --runstep provision --sumaform-backend aws"
                         }
                         deployed = true
 
@@ -381,7 +381,8 @@ def run(params) {
             }
             finally {
                 stage('Save TF state') {
-                    archiveArtifacts artifacts: "results/sumaform-aws/terraform.tfstate, results/sumaform-aws/.terraform/**/*", allowEmptyArchive: true
+                    safe.run('deploy-report') { sh "test -f ${env.WORKSPACE}/results/sumaform-aws/tools/deploy_report/deploy_report.py && python3 ${env.WORKSPACE}/results/sumaform-aws/tools/deploy_report/deploy_report.py --folder ${env.WORKSPACE}/results/${env.BUILD_NUMBER} --parallelism ${params.deploy_parallelism ?: 10} || true" }
+                    archiveArtifacts artifacts: "results/sumaform-aws/terraform.tfstate, results/sumaform-aws/.terraform/**/*, results/${env.BUILD_NUMBER}/*-timings.jsonl, results/${env.BUILD_NUMBER}/*-deploy-report.txt, results/${env.BUILD_NUMBER}/*-graph.dot.gz", allowEmptyArchive: true
                 }
 
                 stage('Get results') {
@@ -607,7 +608,7 @@ def getNodesHandler(minionType = 'default') {
     Set<String> nodeList = new HashSet<String>()
     Set<String> envVar = new HashSet<String>()
     def MUSyncStatus = [:]
-    def modules = sh(script: "cd ${resultdir}/sumaform-aws; ${terraform_bin} state list",
+    def modules = sh(script: "cd ${resultdir}/sumaform-aws || exit 1; ${terraform_bin} state list",
             returnStdout: true)
     String[] moduleList = modules.split("\n")
     moduleList.each { lane ->
