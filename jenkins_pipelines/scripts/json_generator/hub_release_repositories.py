@@ -5,10 +5,12 @@ Per release it reads the Maintenance Incident (MI) ids of the Jira ticket(s), ru
 maintenance_json_generator.py for the -sles and -micro variants and merges the two outputs
 (merge_hub_repositories.py), so the hub gets split server/proxy keys.
 
-Which MIs go where:
-  5.1 file: MIs of every ticket given (the client tools are shared, the 5.1 server/proxy MU is its own)
-  5.2 file: MIs of the 5.2 tickets only
-With only a 5.2 ticket both files get the same MIs: 5.2 client tools tested on a 5.1 hub without a 5.1 MU.
+Which MIs go where (client tools are shared by 5.1 and 5.2, whichever ticket delivers them; the server/proxy
+MU, the rows under the "extensions", "server" and "proxy" headings, is its own release's):
+  each release file: the MIs of the tickets of that release, plus the shared (client tools, salt, other packages)
+  MIs of the other tickets
+With only a 5.2 ticket the 5.1 file gets its client tools but not its server MU: 5.2 client tools tested on a 5.1 hub.
+With only a 5.1 ticket that carries client tools, 5.2 gets those client tools and none of the 5.1 server MU.
 
 Jira access is read-only (GET /rest/api/2/issue/<key>), token from the environment, never printed:
   JIRA_API_TOKEN (or JIRA_TOKEN), JIRA_URL (default https://jira.suse.com)
@@ -38,14 +40,32 @@ HERE = Path(__file__).resolve().parent
 GENERATOR = HERE / "maintenance_json_generator.py"
 DEFAULT_JIRA_URL = "https://jira.suse.com"
 RELEASES = ("5.1", "5.2")
+SERVER_HEADING_RE = re.compile(r"extensions|server|proxy")
 MI_RE = re.compile(r"SUSE:/?Maintenance:/?(\d+)")
 RELEASE_RE = re.compile(r"Linux Manager\s+(\d+\.\d+)")
 KEY_RE = re.compile(r"([A-Z][A-Z0-9]+-\d+)")
+PR_RE = re.compile(r"PullRequest:/?(\d+)")
+DUE_RE = re.compile(r"(?i)due date\D{0,10}(\d{4}-\d{2}-\d{2})")
+HEADING_RE = re.compile(r"h(\d)\.")
 # Registry of the 5.1 MU containers (MI project), confirmed on MSQA-1061. 5.2 is not derived.
 REGISTRY_HINT = {
     "5.1": "registry.suse.de/suse/sle-15-sp7/update/products/multilinuxmanager51/update/containerfile "
            "(already the default of manager-5.1-qe-hub-testing)",
 }
+
+
+def drop_ignored_section(description: str) -> str:
+    """Removes the "other classic salt packages" section: from its heading to the next heading of the same or higher level."""
+    kept, level = [], None
+    for line in description.splitlines(keepends=True):
+        heading = HEADING_RE.match(line)
+        if heading and level is not None and int(heading.group(1)) <= level:
+            level = None
+        if heading and level is None and "other classic salt packages" in line.lower():
+            level = int(heading.group(1))
+        if level is None:
+            kept.append(line)
+    return "".join(kept)
 
 
 def ticket_key(value: str) -> tuple[str, str | None]:
@@ -60,7 +80,7 @@ def ticket_key(value: str) -> tuple[str, str | None]:
 
 
 def fetch_issue(key: str, base_url: str, token: str) -> dict:
-    url = f"{base_url.rstrip('/')}/rest/api/2/issue/{key}?fields=summary,status,description"
+    url = f"{base_url.rstrip('/')}/rest/api/2/issue/{key}?fields=summary,status,description,duedate"
     request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
@@ -75,7 +95,8 @@ def fetch_issue(key: str, base_url: str, token: str) -> dict:
 def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
     fields = issue["fields"]
     summary = fields.get("summary") or ""
-    description = fields.get("description") or ""
+    # the "other classic salt packages" section is not part of the release content
+    description = drop_ignored_section(fields.get("description") or "")
     release = release_override
     if not release:
         match = RELEASE_RE.search(summary)
@@ -88,36 +109,82 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
     for mi in MI_RE.findall(description):
         if mi not in mi_ids:
             mi_ids.append(mi)
+    # a :ToTest row means the content is released to test, so it has no PullRequest
+    slfo_prs: list[str] = []
+    packages_prs: list[str] = []  # server/proxy Packages PRs: only for the release of the ticket
+    for row in description.splitlines():
+        if ":ToTest" in row:
+            continue
+        for pr in dict.fromkeys(PR_RE.findall(row)):
+            if pr not in slfo_prs:
+                slfo_prs.append(pr)
+            if ":Packages:" in row and pr not in packages_prs:
+                packages_prs.append(pr)
+    # server/proxy content ("extensions", "server", "proxy" sections) belongs to the release of the ticket only;
+    # everything else (client tools, salt, other packages) is shared by 5.1 and 5.2, whichever ticket delivers it
+    server_level, server_rows, shared_mis = None, [], []  # server_level: depth of the open server/proxy heading
+    for row in description.splitlines():
+        heading = re.match(r"h(\d)\.", row)
+        if heading:  # a deeper heading stays inside the section, a same or higher one ends it (as drop_ignored_section)
+            level = int(heading.group(1))
+            if server_level is not None and level <= server_level:
+                server_level = None
+            if server_level is None and SERVER_HEADING_RE.search(row.lower()):
+                server_level = level
+            continue
+        if server_level is not None and "NOT READY" in row:
+            server_rows.append(row.strip())
+        if server_level is None:
+            shared_mis += [mi for mi in MI_RE.findall(row) if mi not in shared_mis]
+    due = fields.get("duedate") or (DUE_RE.search(description) or [None, None])[1]
     return {
         "key": issue["key"],
+        "slfo_prs": slfo_prs,
+        "packages_prs": packages_prs,
+        "due_date": due,
         "summary": summary,
         "status": (fields.get("status") or {}).get("name", "?"),
         "release": release,
         "mi_ids": mi_ids,
         "not_ready": description.count("NOT READY"),
+        "not_ready_rows": [row.strip() for row in description.splitlines() if "NOT READY" in row],
+        "not_ready_server_rows": server_rows,
+        "shared_mi_ids": shared_mis,
     }
 
 
 def plan_releases(tickets: list[dict]) -> dict[str, list[str]]:
-    """release -> MI ids. See the module docstring for the rule."""
-    all_mis: list[str] = []
+    """release -> MI ids: the MIs of the tickets of that release plus the shared (client tools) MIs of the other
+    tickets. The server/proxy MU of a ticket never goes to the other release. A release with a client tools / salt
+    PR but no MI (PR-only delivery) has an empty list."""
+    plan: dict[str, list[str]] = {}
+    for release in RELEASES:
+        mis: list[str] = []
+        for ticket in tickets:
+            own = ticket["release"] == release
+            mis += [mi for mi in (ticket["mi_ids"] if own else ticket.get("shared_mi_ids", [])) if mi not in mis]
+        prs = any(t["release"] == release or pr not in t.get("packages_prs", []) for t in tickets for pr in t.get("slfo_prs", []))
+        if mis or prs or any(t["release"] == release for t in tickets):  # a ticket of its own keeps its release, its NOT READY rows must be able to block it
+            plan[release] = mis
+    return plan
+
+
+def plan_slfo_prs(tickets: list[dict]) -> dict[str, list[str]]:
+    """release -> SLFO PullRequest ids, same rule as plan_releases: a ticket feeds its own release with every PR
+    and the other release with its client tools and salt PRs, but not its server/proxy Packages PRs."""
+    plan: dict[str, list[str]] = {"5.1": [], "5.2": []}
     for ticket in tickets:
-        all_mis += [mi for mi in ticket["mi_ids"] if mi not in all_mis]
-    plan = {}
-    if tickets:
-        plan["5.1"] = all_mis
-    mis_52: list[str] = []
-    for ticket in tickets:
-        if ticket["release"] == "5.2":
-            mis_52 += [mi for mi in ticket["mi_ids"] if mi not in mis_52]
-    if mis_52:
-        plan["5.2"] = mis_52
+        for release in plan:
+            own = ticket["release"] == release
+            plan[release] += [pr for pr in ticket["slfo_prs"]
+                              if pr not in plan[release] and (own or pr not in ticket["packages_prs"])]
     return plan
 
 
 def run_generator(version: str, mi_ids: list[str], slfo_prs: list[str], workdir: Path) -> tuple[dict, list[str]]:
     """Runs maintenance_json_generator.py in workdir (it writes custom_repositories.json in cwd)."""
-    command = [sys.executable, str(GENERATOR), "--version", version, "--mi_ids", ",".join(mi_ids)]
+    command = [sys.executable, str(GENERATOR), "--version", version]
+    command += ["--mi_ids", ",".join(mi_ids)] if mi_ids else ["--no-mi-discovery"]  # no MI must not mean "every open MI"
     if slfo_prs:
         command += ["--slfo-pull-request", *slfo_prs]
     result = subprocess.run(command, cwd=workdir, capture_output=True, text=True, timeout=900)
@@ -168,6 +235,17 @@ def parse_args(argv=None):
     return args
 
 
+def jira_token() -> str:
+    token = os.environ.get("JIRA_API_TOKEN") or os.environ.get("JIRA_TOKEN")
+    if not token:
+        raise SystemExit("JIRA_API_TOKEN is not set (restart the container after adding it to docker-compose.yml)")
+    return token
+
+
+def jira_url() -> str:
+    return os.environ.get("JIRA_URL") or DEFAULT_JIRA_URL
+
+
 def load_plan(args) -> tuple[dict[str, list[str]], list[dict]]:
     if args.mi_ids:
         mis = [mi for value in args.mi_ids for mi in value.split(",") if mi]
@@ -175,10 +253,7 @@ def load_plan(args) -> tuple[dict[str, list[str]], list[dict]]:
         if any(r not in RELEASES for r in releases):
             raise SystemExit(f"--releases must be a list of {', '.join(RELEASES)}")
         return {r: mis for r in releases}, []
-    token = os.environ.get("JIRA_API_TOKEN") or os.environ.get("JIRA_TOKEN")
-    if not token:
-        raise SystemExit("JIRA_API_TOKEN is not set (restart the container after adding it to docker-compose.yml)")
-    base_url = os.environ.get("JIRA_URL") or DEFAULT_JIRA_URL
+    token, base_url = jira_token(), jira_url()
     tickets = []
     for value in args.jira:
         key, override = ticket_key(value)

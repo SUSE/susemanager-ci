@@ -1,6 +1,7 @@
+import os
 from typing import Dict, Set, List, Tuple
 
-IBS_URL_PREFIX = "http://download.suse.de/ibs/SUSE:"
+IBS_URL_PREFIX = os.environ.get("IBS_URL_PREFIX", "http://download.suse.de/ibs/SUSE:")
 
 v51_uyuni_tools_sles_repos: Dict[str, Set[str]] = {
     "server" : {"/SUSE_Updates_Multi-Linux-Manager-Server-SLE_5.1_x86_64/",

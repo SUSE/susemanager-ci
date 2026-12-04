@@ -1,0 +1,25 @@
+{
+  "_doc": "5.2 expected packages. Derived 2026-12-02 from 5.1.json: 5.2 uses the same client tools repositories and the same minion tables as 5.1 (v52_nodes.py reuses v51), so the presence matrix of maximenoel8/mnoel_tools#47 holds; the only documented difference is that SLE-12 prometheus, alertmanager and grafana are removed in 5.2. mgradm and mgrpxy checked on the 5.2 ToTest Server/Proxy repositories. Hand-maintained from here. only/except take family names (FAMILIES in bv_prepare.py: sles15, el9, deb...), globs or minion names. Images and mgrctl on server are not covered (one scope per package).",
+  "non_blocking": [
+    "SL Micro 6.2|vm and bare metal images"
+  ],
+  "packages": {
+    "venv-salt-minion": {"tier": "required", "only": ["sles12", "sles15", "sles16", "slemicro5", "slmicro6", "el7", "el8", "el9", "el10", "deb"]},
+    "mgrctl": {"tier": "required", "only": ["sles12", "sles15", "sles16", "slemicro5", "slmicro6", "el8", "el9", "el10", "deb"]},
+    "spacecmd": {"tier": "required", "only": ["sles12", "sles15", "sles16", "el7", "el8", "el9", "el10", "deb", "slmicro62_minion"]},
+    "spacewalk-client-tools": {"tier": "required", "only": ["sles12", "sles15", "el7"]},
+    "node_exporter": {"tier": "watched", "only": ["sles12", "sles15", "sles16", "slemicro5", "slmicro6", "el7", "el8", "el9", "el10", "ubuntu2204_minion", "ubuntu2404_minion"], "deb": "prometheus-node-exporter"},
+    "apache_exporter": {"tier": "watched", "only": ["sles12", "sles15", "sles16", "el7", "el8", "el9", "slmicro62_minion", "ubuntu2204_minion", "ubuntu2404_minion"], "deb": "prometheus-apache-exporter"},
+    "postgres_exporter": {"tier": "watched", "only": ["sles12", "sles15", "sles16", "el7", "el8", "el9", "slmicro62_minion", "ubuntu2204_minion", "ubuntu2404_minion"], "deb": "prometheus-postgres-exporter"},
+    "exporter_exporter": {"tier": "watched", "only": ["sles12", "sles15", "sles16", "slemicro5", "el7", "el8", "el9", "slmicro62_minion", "ubuntu2204_minion", "ubuntu2404_minion"], "deb": "prometheus-exporter-exporter"},
+    "blackbox_exporter": {"tier": "watched", "only": ["sles12", "sles15", "sles16", "slemicro5", "slmicro62_minion"]},
+    "prometheus": {"tier": "watched", "only": ["sles15", "sles16", "slmicro62_minion"]},
+    "alertmanager": {"tier": "watched", "only": ["sles15", "sles16", "slmicro62_minion"]},
+    "grafana": {"tier": "watched", "only": ["sles15", "sles16", "slmicro62_minion"]},
+    "scap-security-guide-redhat": {"tier": "watched", "only": ["el8", "el9", "el10"]},
+    "scap-security-guide": {"tier": "watched", "only": ["slemicro5", "el8"]},
+    "dracut-saltboot": {"tier": "watched", "only": ["sles15"]},
+    "mgradm": {"tier": "required", "scope": "server", "only": ["server*"]},
+    "mgrpxy": {"tier": "required", "scope": "proxy", "only": ["proxy*"]}
+  }
+}
