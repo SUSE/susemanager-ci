@@ -65,35 +65,22 @@ class TestResourceManager(unittest.TestCase):
         self.assertFalse(proxy_deleted, "delete() should not have been called with 'test-key-proxy'")
         self.assertEqual(len(delete_calls), 2)
 
-@patch("test_environment_cleaner_program.test_environment_cleaner_api.ResourceManager.get_product_version")
-def test_delete_software_channels(self, mock_get_product_version):
-    # Mock the product version to bypass the first conditional
-    mock_get_product_version.return_value = "5.2.1"
+    def test_delete_software_channels(self):
+        # Only the custom child channels are deleted: parents and vendor channels are kept
+        self.mock_client.channel.listMyChannels.return_value = [
+            {"label": "custom-child-channel"},
+            {"label": "custom-parent-channel"},
+            {"label": "vendor-child-channel"},
+            {"label": "proxy-custom-child"},
+        ]
+        self.mock_client.channel.software.getDetails.side_effect = lambda session_key, label: {
+            "parent_channel_label": None if "parent" in label else "some-parent"
+        }
 
-    # Mock the channels returned by listMyChannels
-    self.mock_client.channel.software.listMyChannels.return_value = [
-        {"label": "appstream-channel"},
-        {"label": "common-channel"},
-    ]
+        self.resource_manager.delete_software_channels()
 
-    # Mock the details for each channel
-    self.mock_client.channel.software.getDetails.side_effect = lambda session_key, label: {
-        "parent_channel_label": "parent-channel" if "appstream" in label else None
-    }
-
-    # Mock the delete method
-    self.mock_client.channel.software.delete = MagicMock()
-
-    # Call the method being tested
-    self.resource_manager.delete_software_channels()
-
-    # Assertions for delete calls
-    self.mock_client.channel.software.delete.assert_any_call("mock_session_key", "appstream-channel")
-    self.mock_client.channel.software.delete.assert_any_call("mock_session_key", "common-channel")
-
-    # Ensure the delete method was called twice
-    self.assertEqual(self.mock_client.channel.software.delete.call_count, 2)
-
+        # "vendor-child-channel" is not a custom channel and "proxy-custom-child" is protected
+        self.mock_client.channel.software.delete.assert_called_once_with("mock_session_key", "custom-child-channel")
 
     def test_delete_systems(self):
         self.mock_client.system.listSystems.return_value = [
@@ -119,22 +106,13 @@ def test_delete_software_channels(self, mock_get_product_version):
         self.mock_client.channel.software.removeRepo.assert_any_call("mock_session_key", "repo1")
         self.mock_client.channel.software.removeRepo.assert_any_call("mock_session_key", "repo2")
 
-    def test_delete_software_channels_warning_for_uyuni(self):
-        # Set the product_version to "uyuni" to simulate Uyuni environment
-        self.resource_manager.product_version = "uyuni"
-
-        # Patch logging to capture warning message
-        with patch('logging.warning') as mock_warning:
-            self.resource_manager.delete_software_channels()
-            # Check if the warning message was logged
-            mock_warning.assert_called_once_with("Delete only custom channels for uyuni")
-
     def test_delete_salt_keys(self):
         self.mock_client.saltkey.acceptedList.return_value = [
             "salt-key-monitoring",
             "salt-key-sles15sp5",
             "salt-key-proxy"
         ]
+        self.mock_client.saltkey.pendingList.return_value = []
         self.resource_manager.delete_salt_keys()
         self.mock_client.saltkey.delete.assert_any_call("mock_session_key", "salt-key-sles15sp5")
         self.mock_client.saltkey.delete.assert_any_call("mock_session_key", "salt-key-monitoring")

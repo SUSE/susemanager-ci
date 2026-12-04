@@ -1,0 +1,12 @@
+<project name="SUSE:Maintenance:4444">
+  <repository name="SUSE_SLFO_1.2">
+    <path project="SUSE:Updates:Foo" repository="standard"/>
+    <path project="SUSE:SLFO:1.2" repository="standard"/>
+    <path project="SUSE:Maintenance:4444" repository="x"/>
+    <path project="SUSE:SLFO:1.2" repository="other"/>
+  </repository>
+  <repository name="SUSE_SLFO_1.3">
+    <path project="SUSE:SLFO:Products:Bar" repository="standard"/>
+    <path repository="no-project"/>
+  </repository>
+</project>

@@ -6,6 +6,7 @@ on:
       - 'jenkins_pipelines/scripts/test_environment_cleaner/**'
       - 'jenkins_pipelines/data/non_MU_channels_tasks_*.json'
       - '.github/workflows/test-environment-cleaner-validation.yml'
+      - '.github/workflows/scripts-tests/check_coverage.py'
 
 permissions:
   contents: read
@@ -26,7 +27,19 @@ jobs:
       - name: Install dependencies
         run: |
           python3.11 -m pip install --upgrade pip
-          pip3.11 install -r jenkins_pipelines/scripts/test_environment_cleaner/requirements.txt
+          pip3.11 install -r jenkins_pipelines/scripts/test_environment_cleaner/requirements.txt coverage
 
       - name: Run tests
         run: cd jenkins_pipelines/scripts/test_environment_cleaner; ./run_tests.sh
+
+      - name: Every module has tests
+        # The same check as the other scripts: each module needs 90 % of its lines and branches covered
+        run: |
+          cd jenkins_pipelines/scripts/test_environment_cleaner
+          PYTHONPATH="$(pwd)/test_environment_cleaner_program"
+          export PYTHONPATH
+          coverage run -m unittest discover -s tests
+          coverage report --skip-empty
+          coverage json -q -o coverage.json
+          python3.11 ../../../.github/workflows/scripts-tests/check_coverage.py coverage.json \
+            --root . --exclude-dir tests
