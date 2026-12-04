@@ -162,9 +162,27 @@ class TestToHcl(unittest.TestCase):
         self.assertEqual(self.gen.to_hcl({"l": [{}]}), "l = [{}]")
         self.assertEqual(self.gen.to_hcl({"l": [{"a": {}}]}), "l = [{ a = {} }]")
 
-    def test_a_key_that_ends_with_a_new_line_is_quoted(self):
-        self.assertEqual(self.gen.hcl_key("abc\n"), '"abc\n"')
+    def test_a_key_that_ends_with_a_new_line_is_quoted_and_escaped(self):
+        # A quoted HCL string cannot span lines: the line feed is written as \n
+        self.assertEqual(self.gen.hcl_key("abc\n"), '"abc\\n"')
         self.assertEqual(self.gen.hcl_key("abc"), "abc")
+
+    def test_escapes_of_a_file_are_read_as_what_they_mean_and_written_back_the_same(self):
+        # python-hcl2 keeps \\n as two characters: merge + save must not turn \\n into \\\\n
+        path = os.path.join(tempfile.mkdtemp(), "in.tfvars")
+        with open(path, "w") as f:
+            f.write('a = "x\\ny\\tz"\nb = "q\\"r\\\\s"\nm = {\n  "k\\nj" = "v"\n}\n')
+        self.gen.merge_files([path])
+        self.assertEqual(self.gen.data, {"a": "x\ny\tz", "b": 'q"r\\s', "m": {"k\nj": "v"}})
+        self.assertEqual(self.gen.to_hcl(self.gen.data), 'a = "x\\ny\\tz"\nb = "q\\"r\\\\s"\nm = {\n  "k\\nj" = "v"\n}')
+
+    def test_line_feeds_carriage_returns_and_tabs_are_escaped_and_read_back(self):
+        data = {"top": {"k\ney": "line1\nline2\r\tend", "tab\tkey": "v"}}
+        text = self.gen.to_hcl(data)
+        self.assertNotIn("\n\n", text.replace("}\n", ""))
+        self.assertEqual(self.gen.hcl_string("a\nb\rc\td"), "a\\nb\\rc\\td")
+        read = self.gen._normalize_hcl_value(prepare_tfvars.hcl2.loads(text)["top"])
+        self.assertEqual(read, {"k\ney": "line1\nline2\r\tend", "tab\tkey": "v"})
 
     def test_list_values_in_dict_stay_inline(self):
         self.assertEqual(self.gen.to_hcl({"a": ["x", "y"]}), 'a = ["x", "y"]')
