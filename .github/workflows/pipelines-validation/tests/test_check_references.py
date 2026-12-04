@@ -162,5 +162,127 @@ class TestReferences(unittest.TestCase):
             self.assertRegex(line, r'^jenkins_pipelines/[^:]+: refers to susemanager-ci/\S+, which does not exist$')
 
 
+class TestStripComments(unittest.TestCase):
+    strip = staticmethod(cr.strip_comments)
+
+    def test_line_comment_at_the_end_of_the_text(self):
+        self.assertEqual(self.strip("a = 1 // the end"), "a = 1 ")
+
+    def test_line_comment_ends_with_the_line(self):
+        self.assertEqual(self.strip("a // b\nc"), "a \nc")
+
+    def test_block_comments_end_at_the_first_end_marker(self):
+        self.assertEqual(self.strip("/* a */ x /* b */ y"), " x  y")
+
+    def test_block_comment_whose_start_and_end_touch(self):
+        self.assertEqual(self.strip("/**/ keep"), " keep")
+        self.assertEqual(self.strip("/*/ gone */ keep"), " keep")
+
+    def test_text_right_after_a_block_comment_is_kept(self):
+        self.assertEqual(self.strip("/* c */keep"), "keep")
+
+    def test_a_block_comment_that_is_not_closed_takes_the_rest(self):
+        self.assertEqual(self.strip("a /* b\nc"), "a ")
+
+    def test_comment_markers_inside_strings_are_kept(self):
+        for text in ["'a // b'", '"a /* b */ c"', "\"\"\"a\n// b\n\"\"\"", "\'\'\'a /* b */\'\'\'"]:
+            self.assertEqual(self.strip(text), text)
+
+    def test_an_escaped_quote_does_not_end_the_string(self):
+        self.assertEqual(self.strip("'it\\'s // text' // gone"), "'it\\'s // text' ")
+
+    def test_a_string_that_is_not_closed_ends_with_its_line(self):
+        self.assertEqual(self.strip("'open\n// comment\nx"), "'open\n\nx")
+
+    def test_a_triple_quoted_string_goes_over_lines(self):
+        self.assertEqual(self.strip("\"\"\"a\n// b\n\"\"\" // gone"), "\"\"\"a\n// b\n\"\"\" ")
+
+    def test_a_string_that_is_not_closed_at_the_end_of_the_text(self):
+        self.assertEqual(self.strip("x = 'abc"), "x = 'abc")
+
+    def test_an_escape_skips_one_character_only(self):
+        self.assertEqual(self.strip("'\\q' // gone\nx"), "'\\q' \nx")
+
+    def test_a_triple_quoted_string_that_does_not_start_the_text(self):
+        self.assertEqual(self.strip("x = \'\'\'a // b\'\'\' // gone"), "x = \'\'\'a // b\'\'\' ")
+        self.assertEqual(self.strip("x = \"\"\"a // b\"\"\""), "x = \"\"\"a // b\"\"\"")
+
+    def test_a_triple_quoted_string_over_lines_that_does_not_start_the_text(self):
+        text = "x = \'\'\'a\n// b\n\'\'\' // gone"
+        self.assertEqual(self.strip(text), "x = \'\'\'a\n// b\n\'\'\' ")
+
+    def test_an_empty_string_is_not_the_start_of_a_triple_one(self):
+        self.assertEqual(self.strip("'' // gone\nx"), "'' \nx")
+
+
+class TestSelection(unittest.TestCase):
+    def test_scripts_and_data_are_left_out_whatever_the_extension(self):
+        keep = 'jenkins_pipelines/environments/job'
+        root = make({keep: 'x', 'jenkins_pipelines/scripts/a.groovy': 'x', 'jenkins_pipelines/scripts/sub/job': 'x',
+                     'jenkins_pipelines/data/b.groovy': 'x', 'jenkins_pipelines/data/job': 'x',
+                     'jenkins_pipelines/environments/c.groovy': 'x'})
+        self.assertEqual(cr.candidates(root), ['jenkins_pipelines/environments/c.groovy', keep])
+
+    def test_a_path_that_is_not_complete_does_not_hide_the_ones_after_it(self):
+        root = make({'jenkins_pipelines/environments/job':
+                     'def a = "susemanager-ci/terracumber_config/${f}.tf"\n'
+                     'def b = "susemanager-ci/terracumber_config/gone.tf"\n', TF: ''})
+        self.assertEqual(len(cr.check(root)), 1)
+
+    def test_a_json_file_after_a_valid_one_is_checked(self):
+        root = make({'jenkins_pipelines/data/a.json': '{}', 'jenkins_pipelines/data/b.json': '{',
+                     'terracumber_config/c.json': '{'})
+        self.assertEqual(len(cr.check(root)), 2)
+
+
+class TestMain(unittest.TestCase):
+    def run_main(self, root, known_lines, *extra):
+        known = os.path.join(root, 'known.txt')
+        with open(known, 'w') as f:
+            f.write(known_lines)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cr.main([root, '--known', known] + list(extra))
+        return code, out.getvalue().splitlines()
+
+    def test_output_lines_and_plurals(self):
+        root = make({'jenkins_pipelines/environments/job': "'susemanager-ci/gone.tf'\n'susemanager-ci/gone2.tf'\n"})
+        problem = 'jenkins_pipelines/environments/job: refers to susemanager-ci/gone.tf, which does not exist'
+        code, lines = self.run_main(root, problem + '\n')
+        self.assertEqual(code, 1)
+        self.assertEqual(lines, ['FAIL jenkins_pipelines/environments/job: refers to susemanager-ci/gone2.tf, which does not exist',
+                                 '1 new problem, 1 known'])
+        code, lines = self.run_main(root, '')
+        self.assertEqual(lines[-1], '2 new problems, 0 known')
+        code, lines = self.run_main(make({'jenkins_pipelines/environments/job': 'x'}), '')
+        self.assertEqual((code, lines), (0, ['0 new problems, 0 known']))
+
+    def test_note_for_a_fixed_problem(self):
+        root = make({'jenkins_pipelines/environments/job': 'x'})
+        _, lines = self.run_main(root, 'old problem\n')
+        self.assertEqual(lines, ['NOTE old problem: fixed, delete it from known.txt', '0 new problems, 0 known'])
+
+    def test_the_root_is_the_current_folder_by_default(self):
+        root = make({'jenkins_pipelines/environments/job': "'susemanager-ci/gone.tf'\n"})
+        before = os.getcwd()
+        os.chdir(root)
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cr.main(['--known', os.path.join(root, 'none.txt')])
+        finally:
+            os.chdir(before)
+        self.assertEqual(code, 1)
+
+    def test_known_problems_ignore_blank_lines_and_comments_and_spaces(self):
+        root = make({})
+        known = os.path.join(root, 'k.txt')
+        with open(known, 'w') as f:
+            f.write('# c\n\n  a problem  \n   \n#x\n')
+        self.assertEqual(cr.read_known(known), {'a problem'})
+        self.assertEqual(cr.read_known(os.path.join(root, 'missing.txt')), set())
+        self.assertEqual(cr.read_known(None), set())
+
+
 if __name__ == '__main__':
     unittest.main()
