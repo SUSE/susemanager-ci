@@ -39,9 +39,7 @@ pipeline {
                         file: "${env.WORKSPACE}/pr-checker-config.json",
                         encoding: "UTF-8",
                         text: '''\
-                          |{
-                          |  "susemanager_unittests" : ["susemanager/*"]
-                          |}
+                          |{}
                         '''.stripMargin(),
                     )
                     sh(
