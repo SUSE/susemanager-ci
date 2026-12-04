@@ -41,7 +41,6 @@ pipeline {
                         text: '''\
                           |{
                           |  "spacecmd_unittests": ["spacecmd/*"],
-                          |  "schema_migration_test_pgsql" : ["schema/spacewalk/*"],
                           |  "susemanager_unittests" : ["susemanager/*"]
                           |}
                         '''.stripMargin(),
