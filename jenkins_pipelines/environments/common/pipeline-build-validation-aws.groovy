@@ -78,7 +78,7 @@ def run(params) {
                         error("No terraform state in ${aws_dir} on this agent: nothing to destroy")
                     }
                     withCreds {
-                        sh "${credInit}; cd ${aws_dir}; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
+                        sh "${credInit}; cd ${aws_dir} || exit 1; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
                     }
                     sh "rm -rf ${aws_dir}"
                     currentBuild.description = "environment destroyed"
@@ -608,7 +608,7 @@ def getNodesHandler(minionType = 'default') {
     Set<String> nodeList = new HashSet<String>()
     Set<String> envVar = new HashSet<String>()
     def MUSyncStatus = [:]
-    def modules = sh(script: "cd ${resultdir}/sumaform-aws; ${terraform_bin} state list",
+    def modules = sh(script: "cd ${resultdir}/sumaform-aws || exit 1; ${terraform_bin} state list",
             returnStdout: true)
     String[] moduleList = modules.split("\n")
     moduleList.each { lane ->

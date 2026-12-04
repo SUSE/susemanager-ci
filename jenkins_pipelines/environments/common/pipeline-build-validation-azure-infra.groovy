@@ -27,7 +27,7 @@ def run(params) {
                     if (!fileExists("${azure_infra_dir}/terraform.tfstate")) {
                         error("No terraform state in ${azure_infra_dir} on this agent: nothing to destroy")
                     }
-                    sh "${azInit}; cd ${azure_infra_dir}; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
+                    sh "${azInit}; cd ${azure_infra_dir} || exit 1; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
                     sh "rm -rf ${azure_infra_dir}"
                     currentBuild.description = "infrastructure destroyed"
                 }

@@ -109,7 +109,7 @@ def run(params) {
                         error("No terraform state in ${resultdir}/sumaform on this agent: nothing to destroy")
                     }
                     withCreds {
-                        sh "${credInit}; cd ${resultdir}/sumaform; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
+                        sh "${credInit}; cd ${resultdir}/sumaform || exit 1; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
                     }
                     sh "rm -rf ${resultdir}/sumaform"
                     currentBuild.description = "environment destroyed"

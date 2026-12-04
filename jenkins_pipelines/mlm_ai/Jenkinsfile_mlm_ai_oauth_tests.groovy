@@ -270,6 +270,8 @@ pipeline {
 
                         # Use a here-document to safely construct the JSON content and pipe it to the remote host.
                         # This avoids complex quoting issues within the Jenkinsfile.
+                        # The variables of the here-document are meant to be expanded here, on the client.
+                        # shellcheck disable=SC2087
                         ssh jenkins@${params.OAUTH_TEST_SERVER_HOSTNAME} "cat > ~/.gemini/settings.json" <<EOF
                         {
                           "mcpServers": {

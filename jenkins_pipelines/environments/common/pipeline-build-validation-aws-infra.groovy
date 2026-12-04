@@ -42,7 +42,7 @@ def run(params) {
                     }
                     dirs.each { tf_dir ->
                         withCreds {
-                            sh "${credInit}; cd ${tf_dir}; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
+                            sh "${credInit}; cd ${tf_dir} || exit 1; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
                         }
                         sh "rm -rf ${tf_dir}"
                     }

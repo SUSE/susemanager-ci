@@ -854,7 +854,7 @@ def getNodesHandler(params) {
     Set<String> envVar = new HashSet<String>()
     def BootstrapRepositoryStatus = [:]
     def CustomChannelStatus       = [:]
-    def modules = sh(script: "cd ${resultdir}/sumaform; tofu state list",
+    def modules = sh(script: "cd ${resultdir}/sumaform || exit 1; tofu state list",
             returnStdout: true)
     String[] moduleList = modules.split("\n")
     moduleList.each { line ->
