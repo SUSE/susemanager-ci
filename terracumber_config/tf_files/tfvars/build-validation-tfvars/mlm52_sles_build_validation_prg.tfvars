@@ -1,24 +1,24 @@
 ENVIRONMENT_CONFIGURATION = {
   # Core Infrastructure
   controller = {
-    mac  = "aa:b2:92:42:00:40"
-    name = "controller"
+    mac    = "aa:b2:92:42:00:40"
+    name   = "controller"
     memory = 24576
   }
   server_containerized = {
-    mac  = "aa:b2:92:42:00:41"
-    name = "server"
-    image = "sles15sp7o"
+    mac                  = "aa:b2:92:42:00:41"
+    name                 = "server"
+    image                = "sles15sp7o"
     repository_disk_size = 5000
   }
   proxy_containerized = {
-    mac  = "aa:b2:92:42:00:42"
-    name = "proxy"
+    mac   = "aa:b2:92:42:00:42"
+    name  = "proxy"
     image = "sles15sp7o"
   }
   monitoring_server = {
-    mac  = "aa:b2:92:42:00:43"
-    name = "monitoring"
+    mac   = "aa:b2:92:42:00:43"
+    name  = "monitoring"
     image = "sles15sp7o"
   }
   sles15sp6_buildhost = {
@@ -180,8 +180,8 @@ ENVIRONMENT_CONFIGURATION = {
     name = "salt-migration-minion"
   }
   sles15sp5s390_minion = {
-    mac  = "02:00:00:42:00:24"
-    name = "sles15sp5s390-minion"
+    mac    = "02:00:00:42:00:24"
+    name   = "sles15sp5s390-minion"
     userid = "M52MIPRG"
   }
 
@@ -337,13 +337,13 @@ ENVIRONMENT_CONFIGURATION = {
     name = "sles161-sshminion"
   }
   sles15sp5s390_sshminion = {
-    mac  = "02:00:00:42:00:25"
-    name = "sles15sp5s390-sshminion"
+    mac    = "02:00:00:42:00:25"
+    name   = "sles15sp5s390-sshminion"
     userid = "M52SSPRG"
   }
-  product_version      = "5.2-released"
-  name_prefix          = "mlm-bv-52-sles-"
-  url_prefix           = "https://ci.suse.de/view/Manager/view/Manager-qe/job/manager-5.2-sles-qe-build-validation"
+  product_version = "5.2-released"
+  name_prefix     = "mlm-bv-52-sles-"
+  url_prefix      = "https://ci.suse.de/view/Manager/view/Manager-qe/job/manager-5.2-sles-qe-build-validation"
 }
 BASE_CONFIGURATIONS = {
   base_core = {
@@ -353,14 +353,14 @@ BASE_CONFIGURATIONS = {
     hypervisor         = "suma-07.mgr.suse.de"
   }
   base_arm = {
-    images             = [ "opensuse161armo", "raspios13o" ]
+    images             = ["opensuse161armo", "raspios13o"]
     pool               = "ssd"
     bridge             = "br0"
     additional_network = null
     hypervisor         = "suma-arm.mgr.suse.de"
   }
   base_ppc = {
-    images             = [ "opensuse161ppco" ]
+    images             = ["opensuse161ppco"]
     pool               = "ssd"
     bridge             = "br0"
     additional_network = null

@@ -1,14 +1,14 @@
 variable "CONTAINER_REGISTRY" {
-  type = string
+  type        = string
   description = "Container repository for server and proxy"
-  default = "registry.suse.de"
+  default     = "registry.suse.de"
 }
 
 terraform {
   required_version = ">= 1.6.0"
   required_providers {
     libvirt = {
-      source = "dmacvicar/libvirt"
+      source  = "dmacvicar/libvirt"
       version = "0.8.3"
     }
   }
@@ -39,7 +39,7 @@ module "cucumber_testsuite" {
 
   ssh_key_path = var.CONTROLLER_PUBLIC_SSH_KEY_PATH
   use_avahi    = false
-  name_prefix   = "${var.ENVIRONMENT}-"
+  name_prefix  = "${var.ENVIRONMENT}-"
   domain       = "mgr.suse.de"
   from_email   = "root@suse.de"
 
@@ -49,85 +49,85 @@ module "cucumber_testsuite" {
   auth_registry_password = "cucusecret"
   git_profiles_repo      = "https://github.com/uyuni-project/uyuni.git#:testsuite/features/profiles/temporary"
 
-  mirror                   = "minima-mirror-ci-bv.mgr.suse.de"
-  use_mirror_images        = true
+  mirror            = "minima-mirror-ci-bv.mgr.suse.de"
+  use_mirror_images = true
 
   server_http_proxy        = "http-proxy.mgr.suse.de:3128"
   custom_download_endpoint = "ftp://minima-mirror-ci-bv.mgr.suse.de:445"
 
   ## Add extra containers
-  deploy_tftp              = true
-  deploy_saline            = true
-  deploy_coco_attestation  = true
-  deploy_hub_api           = true
+  deploy_tftp             = true
+  deploy_saline           = true
+  deploy_coco_attestation = true
+  deploy_hub_api          = true
 
   # when changing images, please also keep in mind to adjust the image matrix in the "Used image versions" section of the README.
   host_settings = {
     controller = {
       provider_settings = {
-        mac       = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["controller"]
-        vcpu = 4
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["controller"]
+        vcpu   = 4
         memory = 4096
       }
     }
     server_containerized = {
       image = "slmicro62o"
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["server"]
-        vcpu = 8
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["server"]
+        vcpu   = 8
         memory = 32768
       }
-      main_disk_size       = 500
-      large_deployment     = true
-      runtime              = "podman"
-      container_registry   = var.CONTAINER_REGISTRY
-      container_tag        = "latest"
+      main_disk_size     = 500
+      large_deployment   = true
+      runtime            = "podman"
+      container_registry = var.CONTAINER_REGISTRY
+      container_tag      = "latest"
 
     }
     proxy_containerized = {
       image = "slmicro62o"
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["proxy"]
-        vcpu = 2
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["proxy"]
+        vcpu   = 2
         memory = 2048
       }
-      main_disk_size = 200
-      runtime = "podman"
+      main_disk_size     = 200
+      runtime            = "podman"
       container_registry = var.CONTAINER_REGISTRY
-      container_tag = "latest"
+      container_tag      = "latest"
     }
     suse_minion = {
       image = "sles15sp7o"
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["suse-minion"]
-        vcpu = 2
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["suse-minion"]
+        vcpu   = 2
         memory = 2048
       }
     }
     suse_sshminion = {
       image = "sles15sp7o"
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["suse-sshminion"]
-        vcpu = 2
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["suse-sshminion"]
+        vcpu   = 2
         memory = 2048
       }
-      additional_packages = [ "iptables" ]
+      additional_packages = ["iptables"]
     }
     rhlike_minion = {
       image = "rocky10o"
       provider_settings = {
-        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["rhlike-minion"]
+        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["rhlike-minion"]
         // Since start of May we have problems with the instance not booting after a restart if there is only a CPU and only 1024Mb for RAM
         // Also, openscap cannot run with less than 1.25 GB of RAM
-        vcpu = 2
+        vcpu   = 2
         memory = 2048
       }
     }
     deblike_minion = {
       image = "ubuntu2404o"
       provider_settings = {
-        mac = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["deblike-minion"]
-        vcpu = 2
+        mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["deblike-minion"]
+        vcpu   = 2
         memory = 2048
       }
     }
@@ -135,7 +135,7 @@ module "cucumber_testsuite" {
       image = "sles15sp7o"
       provider_settings = {
         mac    = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].mac["build-host"]
-        vcpu = 2
+        vcpu   = 2
         memory = 2048
       }
     }
@@ -143,7 +143,7 @@ module "cucumber_testsuite" {
       image = "sles15sp7o"
     }
     dhcp_dns = {
-      name = "dhcp-dns"
+      name  = "dhcp-dns"
       image = "opensuse160o"
       hypervisor = {
         host        = var.ENVIRONMENT_CONFIGURATION[var.ENVIRONMENT].hypervisor

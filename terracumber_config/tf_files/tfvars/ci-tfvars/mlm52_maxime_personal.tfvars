@@ -6,18 +6,18 @@ ENVIRONMENT_CONFIGURATION = {
     memory = 4096
     vcpu   = 4
 
-    no_auth_registry = "registry.mgr.suse.de"
-    auth_registry = "registry.mgr.suse.de:5000/cucutest"
-    auth_registry_username = "cucutest"
-    auth_registry_password = "cucusecret"
-    server_http_proxy = "http-proxy.mgr.suse.de:3128"
+    no_auth_registry         = "registry.mgr.suse.de"
+    auth_registry            = "registry.mgr.suse.de:5000/cucutest"
+    auth_registry_username   = "cucutest"
+    auth_registry_password   = "cucusecret"
+    server_http_proxy        = "http-proxy.mgr.suse.de:3128"
     custom_download_endpoint = "ftp://minima-mirror-ci-bv.mgr.suse.de:445"
   }
   server_containerized = {
-    mac   = "aa:b2:93:01:01:8d"
-    name  = "server"
-    image = "slmicro62o"
-    string_registry = true
+    mac                       = "aa:b2:93:01:01:8d"
+    name                      = "server"
+    image                     = "slmicro62o"
+    string_registry           = true
     memory                    = 32768
     vcpu                      = 8
     main_disk_size            = 500
@@ -29,56 +29,56 @@ ENVIRONMENT_CONFIGURATION = {
     server_mounted_mirror     = ""
   }
   server2_containerized = {
-    mac   = "aa:b2:93:01:01:98"
-    name  = "prh1"
-    image = "slmicro62o"
-    string_registry = true
+    mac                 = "aa:b2:93:01:01:98"
+    name                = "prh1"
+    image               = "slmicro62o"
+    string_registry     = true
     deploy_hub_api      = false
     skip_server_install = true
     use_mirror          = false
   }
   proxy_containerized = {
-    mac   = "aa:b2:93:01:01:8e"
-    name  = "proxy"
-    image = "slmicro62o"
+    mac             = "aa:b2:93:01:01:8e"
+    name            = "proxy"
+    image           = "slmicro62o"
     string_registry = true
-    memory         = 2048
-    vcpu           = 2
-    main_disk_size = 200
+    memory          = 2048
+    vcpu            = 2
+    main_disk_size  = 200
   }
 
   # Standard Minions
   sles15sp7_minion = {
-    mac  = "aa:b2:93:01:01:90"
-    name = "suse-minion"
+    mac    = "aa:b2:93:01:01:90"
+    name   = "suse-minion"
     memory = 2048
     vcpu   = 2
   }
   sles15sp7_sshminion = {
-    mac  = "aa:b2:93:01:01:91"
-    name = "suse-sshminion"
+    mac    = "aa:b2:93:01:01:91"
+    name   = "suse-sshminion"
     memory = 2048
     vcpu   = 2
   }
 
   # Standard Minions
   rocky8_minion = {
-    mac  = "aa:b2:93:01:01:92"
-    name = "rhlike-minion"
+    mac    = "aa:b2:93:01:01:92"
+    name   = "rhlike-minion"
     memory = 2048
     vcpu   = 2
   }
 
   # Standard Minions
   ubuntu2404_minion = {
-    mac  = "aa:b2:93:01:01:93"
-    name = "deblike-minion"
+    mac    = "aa:b2:93:01:01:93"
+    name   = "deblike-minion"
     memory = 2048
     vcpu   = 2
   }
   sles15sp7_buildhost = {
-    mac  = "aa:b2:93:01:01:94"
-    name = "build-host"
+    mac                   = "aa:b2:93:01:01:94"
+    name                  = "build-host"
     terminal_private_name = "pxeboot"
     terminal_manufacturer = "Intel"
     terminal_product      = "Genuine"

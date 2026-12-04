@@ -1,57 +1,57 @@
 // Mandatory variables for terracumber
 variable "URL_PREFIX" {
-  type = string
+  type    = string
   default = "https://ci.suse.de/view/Manager/view/Manager-Test/job/manager-TEST-Vega-acceptance-tests"
 }
 
 // Not really used as this is for --runall parameter, and we run cucumber step by step
 variable "CUCUMBER_COMMAND" {
-  type = string
+  type    = string
   default = "export PRODUCT='Uyuni' && run-testsuite"
 }
 
 variable "CUCUMBER_GITREPO" {
-  type = string
+  type    = string
   default = "https://github.com/uyuni-project/uyuni.git"
 }
 
 variable "CUCUMBER_BRANCH" {
-  type = string
+  type    = string
   default = "master"
 }
 
 variable "CUCUMBER_RESULTS" {
-  type = string
+  type    = string
   default = "/root/spacewalk/testsuite"
 }
 
 variable "MAIL_SUBJECT" {
-  type = string
+  type    = string
   default = "Results TEST-VEGA $status: $tests scenarios ($failures failed, $errors errors, $skipped skipped, $passed passed)"
 }
 
 variable "MAIL_TEMPLATE" {
-  type = string
+  type    = string
   default = "../mail_templates/mail-template-jenkins.txt"
 }
 
 variable "MAIL_SUBJECT_ENV_FAIL" {
-  type = string
+  type    = string
   default = "Results TEST-VEGA: Environment setup failed"
 }
 
 variable "MAIL_TEMPLATE_ENV_FAIL" {
-  type = string
+  type    = string
   default = "../mail_templates/mail-template-jenkins-env-fail.txt"
 }
 
 variable "MAIL_FROM" {
-  type = string
+  type    = string
   default = "jenkins@suse.de"
 }
 
 variable "MAIL_TO" {
-  type = string
+  type    = string
   default = "galaxy-ci@suse.de"
 }
 
@@ -65,22 +65,22 @@ variable "SCC_PASSWORD" {
 }
 
 variable "SCC_PTF_USER" {
-  type = string
+  type    = string
   default = null
 }
 
 variable "SCC_PTF_PASSWORD" {
-  type = string
+  type    = string
   default = null
 }
 
 variable "GIT_USER" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
 variable "GIT_PASSWORD" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
@@ -88,7 +88,7 @@ terraform {
   required_version = ">= 1.6.0"
   required_providers {
     libvirt = {
-      source = "dmacvicar/libvirt"
+      source  = "dmacvicar/libvirt"
       version = "0.8.3"
     }
   }
@@ -109,26 +109,26 @@ module "cucumber_testsuite" {
   git_repo     = var.CUCUMBER_GITREPO
   branch       = var.CUCUMBER_BRANCH
 
-  cc_username = var.SCC_USER
-  cc_password = var.SCC_PASSWORD
+  cc_username     = var.SCC_USER
+  cc_password     = var.SCC_PASSWORD
   cc_ptf_username = var.SCC_PTF_USER
   cc_ptf_password = var.SCC_PTF_PASSWORD
 
   images = ["rocky10o", "opensuse160o", "ubuntu2404o", "sles15sp7o", "slmicro62o"]
 
-  use_avahi    = false
-  name_prefix  = "mlm-test-vega-"
-  domain       = "mgr.suse.de"
-  from_email   = "root@suse.de"
+  use_avahi   = false
+  name_prefix = "mlm-test-vega-"
+  domain      = "mgr.suse.de"
+  from_email  = "root@suse.de"
 
-  no_auth_registry = "registry.mgr.suse.de"
-  auth_registry = "registry.mgr.suse.de:5000/cucutest"
+  no_auth_registry       = "registry.mgr.suse.de"
+  auth_registry          = "registry.mgr.suse.de:5000/cucutest"
   auth_registry_username = "cucutest"
   auth_registry_password = "cucusecret"
-  git_profiles_repo = "https://github.com/uyuni-project/uyuni.git#:testsuite/features/profiles/temporary"
+  git_profiles_repo      = "https://github.com/uyuni-project/uyuni.git#:testsuite/features/profiles/temporary"
 
-  mirror                   = "minima-mirror-ci-bv.mgr.suse.de"
-  use_mirror_images        = true
+  mirror            = "minima-mirror-ci-bv.mgr.suse.de"
+  use_mirror_images = true
 
   # server_http_proxy = "http-proxy.mgr.suse.de:3128"
   custom_download_endpoint = "ftp://minima-mirror-ci-bv.mgr.suse.de:445"
@@ -141,25 +141,25 @@ module "cucumber_testsuite" {
     }
     server_containerized = {
       provider_settings = {
-        mac = "aa:b2:93:01:00:31"
-        vcpu = 8
+        mac    = "aa:b2:93:01:00:31"
+        vcpu   = 8
         memory = 32768
       }
-      main_disk_size = 500
-      runtime = "podman"
+      main_disk_size     = 500
+      runtime            = "podman"
       container_registry = "registry.suse.de"
-      container_tag = "latest"
+      container_tag      = "latest"
     }
     proxy_containerized = {
       provider_settings = {
-        mac = "aa:b2:93:01:00:32"
-        vcpu = 2
+        mac    = "aa:b2:93:01:00:32"
+        vcpu   = 2
         memory = 2048
       }
-      main_disk_size = 200
-      runtime = "podman"
+      main_disk_size     = 200
+      runtime            = "podman"
       container_registry = "registry.suse.de"
-      container_tag = "latest"
+      container_tag      = "latest"
     }
     suse_minion = {
       image = "sles15sp7o"
@@ -180,7 +180,7 @@ module "cucumber_testsuite" {
         // Since start of May we have problems with the instance not booting after a restart if there is only a CPU and only 1024Mb for RAM
         // Also, openscap cannot run with less than 1.25 GB of RAM
         memory = 2048
-        vcpu = 2
+        vcpu   = 2
       }
     }
     deblike_minion = {
@@ -192,14 +192,14 @@ module "cucumber_testsuite" {
     build_host = {
       image = "sles15sp7o"
       provider_settings = {
-        mac = "aa:b2:93:01:00:3d"
+        mac    = "aa:b2:93:01:00:3d"
         memory = 2048
       }
     }
     dhcp_dns = {
-      name        = "dhcp-dns"
-      image       = "opensuse160o"
-      hypervisor  = {
+      name  = "dhcp-dns"
+      image = "opensuse160o"
+      hypervisor = {
         host        = "cthulhu.mgr.suse.de"
         user        = "root"
         private_key = file("~/.ssh/id_ed25519")

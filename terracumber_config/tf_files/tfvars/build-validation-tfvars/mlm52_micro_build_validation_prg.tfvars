@@ -20,9 +20,9 @@ ENVIRONMENT_CONFIGURATION = {
     mac  = "aa:b2:93:02:03:cb"
     name = "sles15sp7-minion"
   }
-  product_version      = "5.2-released"
-  name_prefix          = "mlm-bv-52-micro-"
-  url_prefix           = "https://ci.suse.de/view/Manager/view/Manager-5.2/job/manager-5.2-micro-qe-build-validation"
+  product_version = "5.2-released"
+  name_prefix     = "mlm-bv-52-micro-"
+  url_prefix      = "https://ci.suse.de/view/Manager/view/Manager-5.2/job/manager-5.2-micro-qe-build-validation"
 }
 BASE_CONFIGURATIONS = {
   base_core = {

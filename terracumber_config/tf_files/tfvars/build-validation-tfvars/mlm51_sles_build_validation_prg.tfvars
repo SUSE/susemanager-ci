@@ -6,15 +6,15 @@ ENVIRONMENT_CONFIGURATION = {
     memory = 24576
   }
   server_containerized = {
-    mac             = "aa:b2:92:42:01:01"
-    name            = "server"
-    image           = "sles15sp7o"
+    mac                  = "aa:b2:92:42:01:01"
+    name                 = "server"
+    image                = "sles15sp7o"
     repository_disk_size = 5000
   }
   proxy_containerized = {
-    mac             = "aa:b2:92:42:01:02"
-    name            = "proxy"
-    image           = "sles15sp7o"
+    mac   = "aa:b2:92:42:01:02"
+    name  = "proxy"
+    image = "sles15sp7o"
   }
   monitoring_server = {
     mac   = "aa:b2:92:42:01:03"
@@ -339,14 +339,14 @@ BASE_CONFIGURATIONS = {
     hypervisor         = "suma-06.mgr.suse.de"
   }
   base_arm = {
-    images             = [ "opensuse161armo" ]
+    images             = ["opensuse161armo"]
     pool               = "ssd"
     bridge             = "br1"
     additional_network = null
     hypervisor         = "suma-arm.mgr.suse.de"
   }
   base_ppc = {
-    images             = [ "opensuse161ppco" ]
+    images             = ["opensuse161ppco"]
     pool               = "ssd"
     bridge             = "br1"
     additional_network = null

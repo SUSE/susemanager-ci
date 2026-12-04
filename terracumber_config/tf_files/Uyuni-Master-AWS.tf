@@ -1,57 +1,57 @@
 // Mandatory variables for terracumber
 variable "URL_PREFIX" {
-  type = string
+  type    = string
   default = "https://jenkins.mgr.suse.de/job/uyuni-master-dev-acceptance-tests-AWS"
 }
 
 // Not really used as this is for --runall parameter, and we run cucumber step by step
 variable "CUCUMBER_COMMAND" {
-  type = string
+  type    = string
   default = "export PRODUCT='Uyuni' && run-testsuite"
 }
 
 variable "CUCUMBER_GITREPO" {
-  type = string
+  type    = string
   default = "https://github.com/uyuni-project/uyuni.git"
 }
 
 variable "CUCUMBER_BRANCH" {
-  type = string
+  type    = string
   default = "master"
 }
 
 variable "CUCUMBER_RESULTS" {
-  type = string
+  type    = string
   default = "/root/spacewalk/testsuite"
 }
 
 variable "MAIL_SUBJECT" {
-  type = string
+  type    = string
   default = "Results Uyuni-Master AWS: $status: $tests scenarios ($failures failed, $errors errors, $skipped skipped, $passed passed)"
 }
 
 variable "MAIL_TEMPLATE" {
-  type = string
+  type    = string
   default = "../mail_templates/mail-template-jenkins.txt"
 }
 
 variable "MAIL_SUBJECT_ENV_FAIL" {
-  type = string
+  type    = string
   default = "Results Uyuni-Master AWS: Environment setup failed"
 }
 
 variable "MAIL_TEMPLATE_ENV_FAIL" {
-  type = string
+  type    = string
   default = "../mail_templates/mail-template-jenkins-env-fail.txt"
 }
 
 variable "MAIL_FROM" {
-  type = string
+  type    = string
   default = "jenkins@suse.de"
 }
 
 variable "MAIL_TO" {
-  type = string
+  type    = string
   default = "galaxy-ci@suse.de"
 }
 
@@ -65,47 +65,47 @@ variable "SCC_PASSWORD" {
 }
 
 variable "GIT_USER" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
 variable "GIT_PASSWORD" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
 variable "REGION" {
-  type = string
+  type    = string
   default = "eu-central-1"
 }
 
 variable "AVAILABILITY_ZONE" {
-  type = string
+  type    = string
   default = "eu-central-1b"
 }
 
 variable "CONTROLLER_PUBLIC_SSH_KEY_PATH" {
-  type = string
+  type    = string
   default = "./salt/controller/id_ed25519.pub"
 }
 
 variable "KEY_FILE" {
-  type = string
+  type    = string
   default = "/home/jenkins/.ssh/testing-suma.pem"
 }
 
 variable "KEY_NAME" {
-  type = string
+  type    = string
   default = "testing-suma"
 }
 
 variable "MY_IP" {
-  type = string
+  type    = string
   default = ""
 }
 
 provider "aws" {
-  region     = var.REGION
+  region = var.REGION
 }
 
 module "cucumber_testsuite" {
@@ -126,16 +126,16 @@ module "cucumber_testsuite" {
 
   images = ["rocky9", "opensuse160o", "tumbleweedo", "sles15sp7o", "ubuntu2404"]
 
-  use_avahi    = false
-  name_prefix  = "uyuni-master-"
+  use_avahi   = false
+  name_prefix = "uyuni-master-"
   // domain       = "mgr.suse.de"
-  from_email   = "root@suse.de"
+  from_email = "root@suse.de"
 
-  no_auth_registry = "mirror.sumaci.aws"
-  auth_registry    = "mirror.sumaci.aws:5000/cucutest"
+  no_auth_registry       = "mirror.sumaci.aws"
+  auth_registry          = "mirror.sumaci.aws:5000/cucutest"
   auth_registry_username = "cucutest"
   auth_registry_password = "cucusecret"
-  git_profiles_repo = "https://github.com/uyuni-project/uyuni.git#:testsuite/features/profiles/temporary"
+  git_profiles_repo      = "https://github.com/uyuni-project/uyuni.git#:testsuite/features/profiles/temporary"
 
   mirror = "mirror.sumaci.aws"
   // use_mirror_images = true
@@ -149,49 +149,49 @@ module "cucumber_testsuite" {
     controller = {
       image = "opensuse160o"
       provider_settings = {
-        instance_type = "c6i.xlarge"
-        private_ip = "172.16.3.5"
+        instance_type  = "c6i.xlarge"
+        private_ip     = "172.16.3.5"
         overwrite_fqdn = "uyuni-master-controller.sumaci.aws"
       }
     }
     server_containerized = {
       image = "tumbleweedo"
       provider_settings = {
-        instance_type = "m5a.xlarge"
-        volume_size = "200"
-        private_ip = "172.16.3.6"
+        instance_type  = "m5a.xlarge"
+        volume_size    = "200"
+        private_ip     = "172.16.3.6"
         overwrite_fqdn = "uyuni-master-server.sumaci.aws"
       }
-      runtime = "podman"
+      runtime            = "podman"
       container_registry = "registry.opensuse.org/systemsmanagement/uyuni/master/containerfile"
-      container_tag = "latest"
+      container_tag      = "latest"
     }
     proxy_containerized = {
       image = "tumbleweedo"
       provider_settings = {
-        instance_type = "c5a.large"
-        private_ip = "172.16.3.7"
+        instance_type  = "c5a.large"
+        private_ip     = "172.16.3.7"
         overwrite_fqdn = "uyuni-master-proxy.sumaci.aws"
       }
-      runtime = "podman"
+      runtime            = "podman"
       container_registry = "registry.opensuse.org/systemsmanagement/uyuni/master/containerfile"
-      container_tag = "latest"
+      container_tag      = "latest"
     }
     suse_minion = {
       image = "tumbleweedo"
       provider_settings = {
-        instance_type = "t3a.medium"
-        volume_size = "30"
-        private_ip = "172.16.3.8"
+        instance_type  = "t3a.medium"
+        volume_size    = "30"
+        private_ip     = "172.16.3.8"
         overwrite_fqdn = "uyuni-master-suse-minion.sumaci.aws"
       }
     }
     suse_sshminion = {
       image = "tumbleweedo"
       provider_settings = {
-        instance_type = "t3a.medium"
-        volume_size = "30"
-        private_ip = "172.16.3.9"
+        instance_type  = "t3a.medium"
+        volume_size    = "30"
+        private_ip     = "172.16.3.9"
         overwrite_fqdn = "uyuni-master-suse-sshminion.sumaci.aws"
       }
     }
@@ -200,48 +200,48 @@ module "cucumber_testsuite" {
       provider_settings = {
         // openscap cannot run with less than 1.25 GB of RAM
         // use small instead of micro
-        instance_type = "t3a.medium"
-        volume_size = "30"
-        private_ip = "172.16.3.10"
+        instance_type  = "t3a.medium"
+        volume_size    = "30"
+        private_ip     = "172.16.3.10"
         overwrite_fqdn = "uyuni-master-rhlike-minion.sumaci.aws"
       }
     }
     deblike_minion = {
       image = "ubuntu2404"
       provider_settings = {
-        instance_type = "t3a.medium"
-        volume_size = "30"
-        private_ip = "172.16.3.11"
+        instance_type  = "t3a.medium"
+        volume_size    = "30"
+        private_ip     = "172.16.3.11"
         overwrite_fqdn = "uyuni-master-deblike-minion.sumaci.aws"
       }
     }
     build_host = {
       image = "sles15sp7o"
       provider_settings = {
-        instance_type = "t3a.large"
-        volume_size = "30"
-        private_ip = "172.16.3.12"
+        instance_type  = "t3a.large"
+        volume_size    = "30"
+        private_ip     = "172.16.3.12"
         overwrite_fqdn = "uyuni-master-build-host.sumaci.aws"
       }
     }
-// No PXE support for AWS yet
-// No nested virtualization in AWS
+    // No PXE support for AWS yet
+    // No nested virtualization in AWS
   }
   provider_settings = {
-    create_network                       = false
-    vpc_id                               = "vpc-0e056f570bb1d7784"
-    public_subnet_id                     = "subnet-0ddb3211d5b0feef9"
-    public_security_group_id             = "sg-0a21915f3523fbede"
-    create_private_network               = true
-    private_network                      = "172.16.3.0/24"
-    create_additional_network            = true
-    additional_network                   = "172.16.4.0/24"
-    bastion_host                         = "ec2-3-68-127-29.eu-central-1.compute.amazonaws.com"
-    availability_zone                    = var.AVAILABILITY_ZONE
-    region                               = var.REGION
-    ssh_allowed_ips                      = []
-    key_name                             = var.KEY_NAME
-    key_file                             = var.KEY_FILE
+    create_network            = false
+    vpc_id                    = "vpc-0e056f570bb1d7784"
+    public_subnet_id          = "subnet-0ddb3211d5b0feef9"
+    public_security_group_id  = "sg-0a21915f3523fbede"
+    create_private_network    = true
+    private_network           = "172.16.3.0/24"
+    create_additional_network = true
+    additional_network        = "172.16.4.0/24"
+    bastion_host              = "ec2-3-68-127-29.eu-central-1.compute.amazonaws.com"
+    availability_zone         = var.AVAILABILITY_ZONE
+    region                    = var.REGION
+    ssh_allowed_ips           = []
+    key_name                  = var.KEY_NAME
+    key_file                  = var.KEY_FILE
   }
 }
 

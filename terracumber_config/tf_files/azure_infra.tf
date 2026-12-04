@@ -1,10 +1,10 @@
 variable "LOCATION" {
-  type = string
+  type    = string
   default = null
 }
 
 variable "KEY_FILE" {
-  type = string
+  type    = string
   default = "/home/jenkins/.ssh/testing-suma.pem"
 }
 
@@ -14,13 +14,13 @@ variable "PUBLIC_KEY_FILE" {
 }
 
 variable "ALLOWED_IPS" {
-  type = list(string)
+  type    = list(string)
   default = []
 }
 
 // Prefix of the shared infrastructure (virtual network, subnets, bastion): server pipelines look it up by this prefix
 variable "NAME_PREFIX" {
-  type = string
+  type    = string
   default = "mlm-bv-azure-"
 }
 
@@ -37,13 +37,13 @@ provider "azurerm" {
 }
 
 module "base" {
-  source            = "./modules/base"
+  source = "./modules/base"
   // Set product_version to empty to get the public tools repositories
-  product_version   = ""
-  name_prefix       = var.NAME_PREFIX
-  use_avahi         = false
+  product_version = ""
+  name_prefix     = var.NAME_PREFIX
+  use_avahi       = false
   // Hosts are accessed with KEY_FILE only: the sumaform default ~/.ssh/id_ed25519.pub does not exist on Jenkins agents
-  ssh_key_path      = null
+  ssh_key_path = null
   provider_settings = {
     location            = var.LOCATION
     resource_group_name = var.RESOURCE_GROUP_NAME

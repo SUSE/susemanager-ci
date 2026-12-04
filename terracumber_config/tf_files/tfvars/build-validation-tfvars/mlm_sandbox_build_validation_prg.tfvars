@@ -6,14 +6,14 @@ ENVIRONMENT_CONFIGURATION = {
     memory = 24576
   }
   server_containerized = {
-    mac             = "aa:b2:93:01:02:81"
-    name            = "server"
-    image           = "slmicro61o"
+    mac   = "aa:b2:93:01:02:81"
+    name  = "server"
+    image = "slmicro61o"
   }
   proxy_containerized = {
-    mac             = "aa:b2:93:01:02:82"
-    name            = "proxy"
-    image           = "slmicro61o"
+    mac   = "aa:b2:93:01:02:82"
+    name  = "proxy"
+    image = "slmicro61o"
   }
   monitoring_server = {
     mac   = "aa:b2:93:01:02:83"
@@ -336,14 +336,14 @@ BASE_CONFIGURATIONS = {
     additional_network = "192.168.100.0/24"
   }
   base_arm = {
-    images             = [ "opensuse161armo", "raspios13o" ]
+    images             = ["opensuse161armo", "raspios13o"]
     pool               = "ssd"
     bridge             = "br1"
     additional_network = null
     hypervisor         = "suma-arm.mgr.suse.de"
   }
   base_ppc = {
-    images             = [ "opensuse161ppco" ]
+    images             = ["opensuse161ppco"]
     pool               = "ssd"
     bridge             = "br1"
     additional_network = null

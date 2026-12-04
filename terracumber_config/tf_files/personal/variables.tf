@@ -1,30 +1,30 @@
-variable "ENVIRONMENT"{
-  type = string
+variable "ENVIRONMENT" {
+  type        = string
   description = "Personal environment"
 }
 
 variable "ENVIRONMENT_CONFIGURATION" {
-  type = map
+  type        = map(any)
   description = "Collection of values containing: mac addresses, hypervisor and additional network"
 }
 
 variable "CUCUMBER_COMMAND" {
-  type = string
+  type    = string
   default = "This is defined in product tfvars"
 }
 
 variable "CUCUMBER_GITREPO" {
-  type = string
+  type    = string
   default = "This is defined in product tfvars"
 }
 
 variable "CUCUMBER_BRANCH" {
-  type = string
+  type    = string
   default = "This is defined in product tfvars"
 }
 
 variable "CUCUMBER_RESULTS" {
-  type = string
+  type    = string
   default = "/root/spacewalk/testsuite"
 }
 
@@ -34,37 +34,37 @@ variable "CUCUMBER_RESULTS" {
 #################################################
 
 variable "URL_PREFIX" {
-  type = string
+  type    = string
   default = "Not Used for QE pipeline"
 }
 
 variable "MAIL_SUBJECT" {
-  type = string
+  type    = string
   default = "Not Used for QE pipeline"
 }
 
 variable "MAIL_TEMPLATE" {
-  type = string
+  type    = string
   default = "Not Used for QE pipeline"
 }
 
 variable "MAIL_SUBJECT_ENV_FAIL" {
-  type = string
+  type    = string
   default = "Not Used for QE pipeline"
 }
 
 variable "MAIL_TEMPLATE_ENV_FAIL" {
-  type = string
+  type    = string
   default = "Not Used for QE pipeline"
 }
 
 variable "MAIL_FROM" {
-  type = string
+  type    = string
   default = "Not Used for QE pipeline"
 }
 
 variable "MAIL_TO" {
-  type = string
+  type    = string
   default = "Not Used for QE pipeline"
 }
 
@@ -82,33 +82,33 @@ variable "SCC_PASSWORD" {
 }
 
 variable "GIT_USER" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
 variable "GIT_PASSWORD" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
 variable "SCC_PTF_USER" {
-  type = string
+  type    = string
   default = null
   // Not needed for master, as PTFs are only built for MLM
 }
 
 variable "SCC_PTF_PASSWORD" {
-  type = string
+  type    = string
   default = null
   // Not needed for master, as PTFs are only built for MLM
 }
 
 variable "CONTROLLER_PUBLIC_SSH_KEY_PATH" {
-  type = string
+  type    = string
   default = "./salt/controller/id_ed25519.pub"
 }
 
 variable "HYPERVISOR_PRIVATE_SSH_KEY_PATH" {
-  type = string
+  type    = string
   default = "~/.ssh/id_ed25519"
 }

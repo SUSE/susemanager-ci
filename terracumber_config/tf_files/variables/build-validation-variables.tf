@@ -1,83 +1,83 @@
 variable "ENVIRONMENT_CONFIGURATION" {
-  type = any
+  type        = any
   description = "Collection of values containing: mac addresses, hypervisor and additional network"
 }
 
 variable "PLATFORM_LOCATION_CONFIGURATION" {
-  type = any
+  type        = any
   description = "Collection of values containing location specific information"
 }
 
-variable LOCATION {
-  type = string
+variable "LOCATION" {
+  type        = string
   description = "Platform location"
 }
 
 variable "CUCUMBER_COMMAND" {
-  type = string
+  type    = string
   default = "export PRODUCT='SUSE-Manager' && run-testsuite"
 }
 
 variable "CUCUMBER_GITREPO" {
-  type = string
+  type        = string
   description = "Testsuite git repository"
-  default = "https://github.com/uyuni-project/uyuni.git"
+  default     = "https://github.com/uyuni-project/uyuni.git"
 }
 
 variable "CUCUMBER_BRANCH" {
-  type = string
+  type        = string
   description = "Testsuite git branch"
-  default = "master"
+  default     = "master"
 }
 
 variable "GIT_USER" {
-  type = string
+  type        = string
   description = "Git user to access git repository"
-  default = null // Not needed for master, as it is public
+  default     = null // Not needed for master, as it is public
 }
 
 variable "GIT_PASSWORD" {
-  type = string
+  type        = string
   description = "Git user password to access git repository"
-  default = null // Not needed for master, as it is public
+  default     = null // Not needed for master, as it is public
 }
 
 variable "CUCUMBER_RESULTS" {
-  type = string
+  type    = string
   default = "/root/spacewalk/testsuite"
 }
 variable "URL_PREFIX" {
-  type = string
+  type    = string
   default = "Not Used for QE pipeline"
 }
 
 variable "MAIL_SUBJECT" {
-  type = string
+  type    = string
   default = "Set in TFVARS"
 }
 
 variable "MAIL_TEMPLATE" {
-  type = string
+  type    = string
   default = "../../mail_templates/mail-template-jenkins.txt"
 }
 
 variable "MAIL_SUBJECT_ENV_FAIL" {
-  type = string
+  type    = string
   default = "Set in TFVARS"
 }
 
 variable "MAIL_TEMPLATE_ENV_FAIL" {
-  type = string
+  type    = string
   default = "../../mail_templates/mail-template-jenkins-env-fail.txt"
 }
 
 variable "MAIL_FROM" {
-  type = string
+  type    = string
   default = "galaxy-noise@suse.de"
 }
 
 variable "MAIL_TO" {
-  type = string
+  type    = string
   default = "galaxy-noise@suse.de"
 }
 
@@ -87,31 +87,31 @@ variable "MAIL_TO" {
 
 // sumaform specific variables
 variable "SCC_USER" {
-  type = string
+  type        = string
   description = "SCC user used as product organization"
 }
 
 variable "SCC_PASSWORD" {
-  type = string
+  type        = string
   description = "SCC password used as product organization"
 }
 
 variable "SCC_PTF_USER" {
-  type = string
+  type        = string
   description = "SCC user used for PTF Feature testing, only available for 5.1"
-  default = null
+  default     = null
 }
 
 variable "SCC_PTF_PASSWORD" {
-  type = string
+  type        = string
   description = "SCC user used for PTF Feature testing, only available for 5.1"
-  default = null
+  default     = null
 }
 
 variable "SERVER_CONTAINER_REGISTRY" {
-  type = string
+  type        = string
   description = "Server container registry path"
-  default = ""
+  default     = ""
 }
 
 variable "SERVER_ADDITIONAL_REPOS" {
@@ -133,9 +133,9 @@ variable "SERVER_ADDITIONAL_REPOS_NON_TRANSACTIONAL" {
 }
 
 variable "PROXY_CONTAINER_REGISTRY" {
-  type = string
+  type        = string
   description = "Proxy container registry path"
-  default = ""
+  default     = ""
 }
 
 variable "PROXY_ADDITIONAL_REPOS" {
@@ -157,13 +157,13 @@ variable "PROXY_ADDITIONAL_REPOS_NON_TRANSACTIONAL" {
 }
 
 variable "SERVER_CONTAINER_IMAGE" {
-  type = string
+  type        = string
   description = "Server container image"
-  default = ""
+  default     = ""
 }
 
 variable "ZVM_ADMIN_TOKEN" {
-  type = string
+  type        = string
   description = "Admin token for Feilong provider"
 }
 
@@ -174,8 +174,8 @@ variable "BASE_OS" {
 }
 
 variable "PRODUCT_VERSION" {
-  type        = string
-  default       = null
+  type    = string
+  default = null
 }
 
 variable "BASE_CONFIGURATIONS" {
