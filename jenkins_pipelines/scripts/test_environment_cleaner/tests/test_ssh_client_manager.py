@@ -415,6 +415,12 @@ class TestExtractIpFromUrl(unittest.TestCase):
     def test_can_be_called_on_instance(self):
         self.assertEqual(SSHClientManager("h").extract_ip_from_url("http://1.1.1.1"), "1.1.1.1")
 
+    def test_the_limit_of_an_octet_is_255(self):
+        self.assertEqual(SSHClientManager.extract_ip_from_url("http://255.255.255.255"), "255.255.255.255")
+        for url in ("http://256.1.1.1", "http://1.256.1.1", "http://1.1.1.256"):
+            with self.assertRaises(ValueError, msg=url):
+                SSHClientManager.extract_ip_from_url(url)
+
     def test_out_of_range_octets_are_rejected(self):
         with self.assertRaises(ValueError):
             SSHClientManager.extract_ip_from_url("http://999.999.999.999")

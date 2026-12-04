@@ -158,6 +158,10 @@ class TestToHcl(unittest.TestCase):
         self.assertEqual(read[0]["e"], {})
         self.assertEqual(read[1:], ["plain", [{"z": None}]])
 
+    def test_an_empty_object_in_a_list_is_written_without_spaces(self):
+        self.assertEqual(self.gen.to_hcl({"l": [{}]}), "l = [{}]")
+        self.assertEqual(self.gen.to_hcl({"l": [{"a": {}}]}), "l = [{ a = {} }]")
+
     def test_a_key_that_ends_with_a_new_line_is_quoted(self):
         self.assertEqual(self.gen.hcl_key("abc\n"), '"abc\n"')
         self.assertEqual(self.gen.hcl_key("abc"), "abc")
