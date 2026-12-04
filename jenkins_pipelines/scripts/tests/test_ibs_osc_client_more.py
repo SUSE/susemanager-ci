@@ -340,13 +340,20 @@ class SmashClientTest(unittest.TestCase):
         ])
         ids = SmashClient().get_embargoed_bugs_ids()
         self.assertEqual(ids, {'bnc#1', 'bnc#2', 'bnc#3', 'CVE-1', 'CVE-2'})
-        mock_get.assert_called_once_with(SMASH_EMBARGO_ENDPOINT)
+        # With a timeout: a SMASH that does not answer must not block the pipeline for ever
+        mock_get.assert_called_once_with(SMASH_EMBARGO_ENDPOINT, timeout=60)
 
-    @unittest.expectedFailure
+    @patch('requests.get')
+    def test_a_smash_that_does_not_answer_is_an_error_and_is_not_cached(self, mock_get):
+        mock_get.side_effect = [requests.exceptions.Timeout('no answer'), self._response([{'bug': {'name': 'bnc#1'}}])]
+        client = SmashClient()
+        with self.assertRaises(requests.exceptions.Timeout):
+            client.get_embargoed_bugs_ids()
+        self.assertEqual(client.get_embargoed_bugs_ids(), {'bnc#1'})
+
     @patch('requests.get')
     def test_the_request_has_a_timeout(self, mock_get):
-        # BUG: requests.get is called without a timeout, so a SMASH that accepts the connection and does not answer
-        # blocks the pipeline for ever. Remove the expectedFailure with the fix.
+        # Without a timeout a SMASH that accepts the connection and does not answer blocks the pipeline for ever
         mock_get.return_value = self._response([])
         SmashClient().get_embargoed_bugs_ids()
         self.assertGreater(mock_get.call_args.kwargs.get('timeout', 0), 0)
