@@ -1,0 +1,14 @@
+<project name="Devel:Galaxy:Containers:MLM-5.2">
+  <title>Containers</title>
+  <description/>
+  <repository name="containerfile">
+    <path project="SUSE:Maintenance:1111" repository="SUSE_SLFO_1.2"/>
+    <path project="SUSE:SLFO:1.2" repository="standard"/>
+    <path project="SUSE:Maintenance:2222" repository="SUSE_SLFO_1.2"/>
+    <path project="SUSE:SLFO:Products:Foo" repository="standard"/>
+    <arch>x86_64</arch>
+  </repository>
+  <repository name="other">
+    <path project="SUSE:Maintenance:3333" repository="x"/>
+  </repository>
+</project>

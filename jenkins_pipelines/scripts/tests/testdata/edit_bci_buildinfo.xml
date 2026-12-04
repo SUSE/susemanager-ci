@@ -1,0 +1,5 @@
+<buildinfo project="p" repository="containerfile" package="server-image" arch="x86_64">
+  <bdep name="bash" version="5.2" release="1.1" arch="x86_64" project="SUSE:Maintenance:4444" repository="SUSE_SLFO_1.2"/>
+  <bdep name="glibc" version="2.40" release="3.2" arch="x86_64" project="SUSE:SLFO:1.2" repository="standard"/>
+  <bdep name="zlib" version="1.3" release="2.1" arch="noarch" project="SUSE:Maintenance:4444" repository="SUSE_SLFO_1.2"/>
+</buildinfo>
