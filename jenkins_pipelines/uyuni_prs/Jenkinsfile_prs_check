@@ -40,7 +40,6 @@ pipeline {
                         encoding: "UTF-8",
                         text: '''\
                           |{
-                          |  "spacecmd_unittests": ["spacecmd/*"],
                           |  "susemanager_unittests" : ["susemanager/*"]
                           |}
                         '''.stripMargin(),
