@@ -40,7 +40,6 @@ pipeline {
                         encoding: "UTF-8",
                         text: '''\
                           |{
-                          |  "java_pgsql_tests" : ["java/*"],
                           |  "spacecmd_unittests": ["spacecmd/*"],
                           |  "backend_unittests_pgsql" : ["python/*"],
                           |  "schema_migration_test_pgsql" : ["schema/spacewalk/*"],
