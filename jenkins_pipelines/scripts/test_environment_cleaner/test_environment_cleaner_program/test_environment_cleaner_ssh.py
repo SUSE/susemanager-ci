@@ -21,30 +21,35 @@ class SSHClientManager:
     def _connect(self):
         """Establishes an SSH connection to the server."""
         if not self._client:
-            self._client = paramiko.SSHClient()
-            self._client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            # self._client is set only when the connection worked: a failed one would be taken for a connected one
+            client = paramiko.SSHClient()
+            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
             try:
                 logger.info(f"Connecting to server at: {self.url}:{self.port}")
                 if self.ssh_key_path:
                     # Connect using the private key file
-                    self._client.connect(self.url, port=self.port, username=self.username, key_filename=self.ssh_key_path)
+                    client.connect(self.url, port=self.port, username=self.username, key_filename=self.ssh_key_path)
                     logger.info("SSH connection using SSH key successful.")
                 elif self.password:
                     # Connect using a password
-                    self._client.connect(self.url, port=self.port, username=self.username, password=self.password)
+                    client.connect(self.url, port=self.port, username=self.username, password=self.password)
                     logger.info("SSH connection using password successful.")
                 else:
                     logger.error("No SSH key or password provided for connection.")
                     raise ValueError("You must provide either an SSH key path or a password to connect.")
             except paramiko.AuthenticationException:
                 logger.error("Authentication failed while connecting to the server.")
+                client.close()
                 raise
             except paramiko.SSHException as ssh_exception:
                 logger.error(f"SSH connection error: {ssh_exception}")
+                client.close()
                 raise
             except Exception as e:
                 logger.error(f"Unexpected exception during SSH connection: {e}")
+                client.close()
                 raise
+            self._client = client
 
     def _close(self):
         """Closes the SSH connection."""
@@ -58,25 +63,31 @@ class SSHClientManager:
         Runs a command on the remote server.
 
         :param command: Command to execute on the server.
-        :return: Command output or error message.
+        :return: Command output, or the error message when the command failed (exit status other than 0).
         """
         self._connect()
+        stdin = None  # not set when exec_command raises: the finally below must not hide that error
         try:
             logger.info(f"Executing command: {command}")
             stdin, stdout, stderr = self._client.exec_command(command)
             output = stdout.read().decode().strip()
             error = stderr.read().decode().strip()
 
+            if stdout.channel.recv_exit_status() != 0:
+                message = error or output
+                logger.error(f"Command error: {message}")
+                return message
             if error:
-                logger.error(f"Command error: {error}")
-                return error
+                # A command that worked can still write to stderr (a warning): its output is what is returned
+                logger.warning(f"Command warning: {error}")
             logger.info(f"Command output: {output}")
             return output
         except Exception as e:
             logger.error(f"Error while executing command: {e}")
             raise
         finally:
-            stdin.close()
+            if stdin is not None:
+                stdin.close()
 
     def _copy_file(self, local_path, remote_path):
         """
@@ -148,8 +159,8 @@ class SSHClientManager:
         if not hostname:
             raise ValueError("No hostname found in the provided URL.")
 
-        ip_pattern = re.compile(r'^(\d{1,3}\.){3}\d{1,3}$')
-        if ip_pattern.match(hostname):
+        ip_pattern = re.compile(r'(\d{1,3}\.){3}\d{1,3}')
+        if ip_pattern.fullmatch(hostname) and all(int(octet) <= 255 for octet in hostname.split('.')):
             return hostname
         else:
             raise ValueError(f"Invalid IP address format in URL: {hostname}")

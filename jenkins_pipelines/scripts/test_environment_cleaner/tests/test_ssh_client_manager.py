@@ -18,10 +18,11 @@ def logged(logs, text):
     return any(line.split(":", 2)[2].split("\n")[0] == text for line in logs.output)
 
 
-def make_channel(out=b"", err=b""):
+def make_channel(out=b"", err=b"", status=0):
     stdin, stdout, stderr = MagicMock(), MagicMock(), MagicMock()
     stdout.read.return_value = out
     stderr.read.return_value = err
+    stdout.channel.recv_exit_status.return_value = status
     return stdin, stdout, stderr
 
 
@@ -139,9 +140,6 @@ class TestConnect(SSHTestCase):
                 SSHClientManager("h", password="pw")._connect()
         self.assertFalse(any("SSH connection error" in line for line in logs.output))
 
-    # Known weakness: _client is assigned before connect() succeeds, so after a failed
-    # connect the next _connect() believes it is connected and returns silently.
-    @unittest.expectedFailure
     def test_failed_connect_leaves_no_half_open_client(self):
         self.client.connect.side_effect = paramiko.AuthenticationException("bad")
         m = SSHClientManager("h", password="pw")
@@ -193,13 +191,30 @@ class TestRunCommand(SSHTestCase):
         self.m.run_command("x")
         self.client.connect.assert_called_once()
 
-    def test_stderr_is_returned_instead_of_stdout(self):
-        channel = make_channel(out=b"some output", err=b"  boom \n")
+    def test_a_failed_command_returns_its_error_message(self):
+        channel = make_channel(out=b"some output", err=b"  boom \n", status=1)
         self.client.exec_command.side_effect = lambda cmd: channel
         with self.assertLogs(ssh_module.logger, "ERROR") as logs:
             result = self.m.run_command("bad")
         self.assertEqual(result, "boom")
         self.assertTrue(logged(logs, "Command error: boom"))
+
+    def test_a_failed_command_without_stderr_returns_its_output(self):
+        channel = make_channel(out=b"rm: no such file\n", status=1)
+        self.client.exec_command.side_effect = lambda cmd: channel
+        with self.assertLogs(ssh_module.logger, "ERROR") as logs:
+            self.assertEqual(self.m.run_command("bad"), "rm: no such file")
+        self.assertTrue(logged(logs, "Command error: rm: no such file"))
+
+    def test_a_command_that_worked_returns_stdout_when_it_also_wrote_to_stderr(self):
+        # virsh warns on stderr and lists the VMs on stdout, with an exit status of 0
+        channel = make_channel(out=b"vm-a\nvm-b\n", err=b" warning: something \n")
+        self.client.exec_command.side_effect = lambda cmd: channel
+        with self.assertLogs(ssh_module.logger, "INFO") as logs:
+            result = self.m.run_command("virsh list")
+        self.assertEqual(result, "vm-a\nvm-b")
+        self.assertTrue(logged(logs, "Command warning: warning: something"))
+        self.assertFalse([line for line in logs.output if line.startswith("ERROR")])
 
     def test_whitespace_only_stderr_is_not_an_error(self):
         channel = make_channel(out=b"ok", err=b" \n")
@@ -237,9 +252,6 @@ class TestRunCommand(SSHTestCase):
             self.m.run_command("c")
         self.client.exec_command.assert_not_called()
 
-    # Bug: when exec_command itself raises, 'stdin' is unbound, so the finally block raises
-    # UnboundLocalError and hides the real error.
-    @unittest.expectedFailure
     def test_exec_command_failure_surfaces_original_error(self):
         self.client.exec_command.side_effect = paramiko.SSHException("session closed")
         with self.assertRaises(paramiko.SSHException):
@@ -403,8 +415,6 @@ class TestExtractIpFromUrl(unittest.TestCase):
     def test_can_be_called_on_instance(self):
         self.assertEqual(SSHClientManager("h").extract_ip_from_url("http://1.1.1.1"), "1.1.1.1")
 
-    # Bug: octets are not range checked, so a syntactically impossible address is "validated".
-    @unittest.expectedFailure
     def test_out_of_range_octets_are_rejected(self):
         with self.assertRaises(ValueError):
             SSHClientManager.extract_ip_from_url("http://999.999.999.999")
