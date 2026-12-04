@@ -11,15 +11,8 @@ import os
 import subprocess
 import sys
 import unittest
-from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'edit_bci_project'))
-# edit.py imports requests/bs4 at module level; stub them when absent (unused here)
-for _m in ('requests', 'bs4'):
-    try:
-        __import__(_m)
-    except ImportError:
-        sys.modules[_m] = mock.MagicMock()
 import edit  # noqa: E402
 
 
@@ -89,9 +82,10 @@ class WaitForBuildCompletionTest(unittest.TestCase):
         # run_osc_command calls sys.exit(1) on osc failure: a polling error (exit 3), not exit 1
         def failing_run(cmd, timeout=None):
             raise SystemExit(1)
-        with self.assertRaises(SystemExit) as e:
+        with self.assertLogs(level="WARNING") as cm, self.assertRaises(SystemExit) as e:
             self.wait(failing_run)
         self.assertEqual(e.exception.code, 3)
+        self.assertIn("Error during polling (1/10): osc results failed (osc output logged above)", cm.output[0])
 
     def test_hung_osc_hits_deadline(self):
         def hung(cmd, timeout=None):
