@@ -9,6 +9,7 @@ ENVIRONMENT_CONFIGURATION = {
     mac             = "aa:b2:92:42:01:01"
     name            = "server"
     image           = "sles15sp7o"
+    repository_disk_size = 5000
   }
   proxy_containerized = {
     mac             = "aa:b2:92:42:01:02"
