@@ -1,0 +1,5 @@
+{
+  "server": {"slfo_pr_65_server": "http://ibs/micro-server"},
+  "proxy": {"slmicro6_client_tools": "http://ibs/micro-proxy"},
+  "sles15sp7_minion": {"46215": "http://ibs/minion-a"}
+}
