@@ -9,3 +9,15 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+  - package-ecosystem: "pip"
+    directory: "/jenkins_pipelines/scripts/edit_bci_project"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "pip"
+    directory: "/jenkins_pipelines/scripts/test_environment_cleaner"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "pip"
+    directory: "/jenkins_pipelines/scripts/tf_vars_generator"
+    schedule:
+      interval: "weekly"

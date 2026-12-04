@@ -1,0 +1,17 @@
+# Problems that were already in the repository when check_references.py was added: they do not fail the check.
+# Delete a line when its problem is fixed (the check says so).
+#
+# The job definitions of the salt shaker below point to terraform files that do not exist any more (Ubuntu 18.04
+# and 20.04, Debian 11, AlmaLinux 8) and none of them is defined in jobs-*.json of jenkins-container: they are dead
+# and can be deleted together with these lines.
+jenkins_pipelines/environments/salt-shaker/manager-salt-shaker-products-next-almalinux8: refers to susemanager-ci/terracumber_config/tf_files/salt-shaker/Salt-Shaker-Next-AlmaLinux8.tf, which does not exist
+jenkins_pipelines/environments/salt-shaker/manager-salt-shaker-products-next-debian11-bundle: refers to susemanager-ci/terracumber_config/tf_files/salt-shaker/Salt-Shaker-Next-Debian11-Bundle.tf, which does not exist
+jenkins_pipelines/environments/salt-shaker/manager-salt-shaker-products-next-ubuntu1804-bundle: refers to susemanager-ci/terracumber_config/tf_files/salt-shaker/Salt-Shaker-Next-Ubuntu1804-Bundle.tf, which does not exist
+jenkins_pipelines/environments/salt-shaker/manager-salt-shaker-products-next-ubuntu1804: refers to susemanager-ci/terracumber_config/tf_files/salt-shaker/Salt-Shaker-Next-Ubuntu1804.tf, which does not exist
+jenkins_pipelines/environments/salt-shaker/manager-salt-shaker-products-next-ubuntu2004-bundle: refers to susemanager-ci/terracumber_config/tf_files/salt-shaker/Salt-Shaker-Next-Ubuntu2004-Bundle.tf, which does not exist
+jenkins_pipelines/environments/salt-shaker/manager-salt-shaker-products-next-ubuntu2004: refers to susemanager-ci/terracumber_config/tf_files/salt-shaker/Salt-Shaker-Next-Ubuntu2004.tf, which does not exist
+jenkins_pipelines/environments/salt-shaker/manager-salt-shaker-products-testing-almalinux8: refers to susemanager-ci/terracumber_config/tf_files/salt-shaker/Salt-Shaker-Testing-AlmaLinux8.tf, which does not exist
+jenkins_pipelines/environments/salt-shaker/manager-salt-shaker-products-testing-ubuntu1804-bundle: refers to susemanager-ci/terracumber_config/tf_files/salt-shaker/Salt-Shaker-Testing-Ubuntu1804-Bundle.tf, which does not exist
+jenkins_pipelines/environments/salt-shaker/manager-salt-shaker-products-testing-ubuntu1804: refers to susemanager-ci/terracumber_config/tf_files/salt-shaker/Salt-Shaker-Testing-Ubuntu1804.tf, which does not exist
+jenkins_pipelines/environments/salt-shaker/manager-salt-shaker-products-testing-ubuntu2004-bundle: refers to susemanager-ci/terracumber_config/tf_files/salt-shaker/Salt-Shaker-Testing-Ubuntu2004-Bundle.tf, which does not exist
+jenkins_pipelines/environments/salt-shaker/manager-salt-shaker-products-testing-ubuntu2004: refers to susemanager-ci/terracumber_config/tf_files/salt-shaker/Salt-Shaker-Testing-Ubuntu2004.tf, which does not exist

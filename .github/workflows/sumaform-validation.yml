@@ -8,6 +8,11 @@ on:
       - 'jenkins_pipelines/scripts/tf_vars_generator/**'
       - '.github/workflows/sumaform-validation.yml'
 
+permissions:
+  contents: read
+  # Ana06/get-changed-files lists the files of the pull request
+  pull-requests: read
+
 jobs:
   validate_sumaform:
     name: Validate sumaform files
