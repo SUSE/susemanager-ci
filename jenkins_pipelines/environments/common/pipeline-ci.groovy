@@ -7,6 +7,7 @@ import org.jenkinsci.plugins.pipeline.modeldefinition.Utils
 def run(params) {
     if (load('jenkins_pipelines/environments/common/helpers/quiet-window.groovy').skipIfQuiet()) { return }
     def safe = load('jenkins_pipelines/environments/common/helpers/safe-step.groovy')
+    def scopes = load('jenkins_pipelines/environments/common/helpers/scopes-to-tags.groovy')
     ansiColor('xterm') {
         timestamps {
             // Capybara configuration
@@ -29,6 +30,13 @@ def run(params) {
             def runCore = params.must_run_core == null ? true : params.must_run_core
             def runSecondary = params.must_run_secondary == null ? true : params.must_run_secondary
             def runHub = params.must_run_hub == null ? true : params.must_run_hub
+            // mode 'reference': plain reference environment (@reference scenarios, sanity check still runs),
+            // plus functional_scopes narrowing the Hub Testing stage.
+            def isReference = params.mode == 'reference'
+            // REFERENCE_ENV enables the @reference scenarios of the testsuite (Rocky 10 and Ubuntu 24.04 sync).
+            if (isReference) {
+                env.exports = "${env.exports} export REFERENCE_ENV=true;"
+            }
             def server_container_registry = params.server_container_registry ?: ''
             def proxy_container_registry = params.proxy_container_registry ?: ''
             def server_container_image = params.server_container_image ?: ''
@@ -332,21 +340,7 @@ def run(params) {
                     }
                 }
                 stage('Secondary') {
-                    def tags_list = ""
-                    // When triggered by cron the Active Choices plugin (JENKINS-42568) always returns
-                    // the first checkbox value instead of none, so ignore functional_scopes on timer builds.
-                    def isTimerTriggered = currentBuild.getBuildCauses('hudson.triggers.TimerTrigger$TimerTriggerCause')
-                    def effectiveScopes = isTimerTriggered ? '' : params.functional_scopes
-                    if (runSecondary && effectiveScopes) {
-                        // Re-add the @ prefix stripped from the job parameters, then join as an OR expression.
-                        def transformed_scopes = effectiveScopes.split(',')
-                                .collect { it.trim() }
-                                .collect { it.startsWith('@') ? it : "@${it}" }
-                                .join(' or ')
-                        // --cucumber-cmd is single-quoted and rake re-splits TAGS through a shell,
-                        // so the value carries its own quotes rather than nesting single ones.
-                        tags_list = "export TAGS=\"\\\"${transformed_scopes}\\\"\"; "
-                    }
+                    def tags_list = runSecondary ? scopes.toTags(params.functional_scopes, true) : ''
                     // A failing sub-stage marks itself and the build FAILURE but the next one still runs,
                     // so a secondary failure no longer skips hub testing or the finalize step.
                     def runRake = { String task, boolean enabled, String tags = '' ->
@@ -388,7 +382,10 @@ def run(params) {
                         parallel branches
                     }
                     stage('Hub Testing') {
-                        runRake('cucumber:hub_server_to_server', runHub)
+                        // Other jobs run the whole hub set; only the reference job narrows it by scope.
+                        // Its functional_scopes is a plain string, so it is valid on cron builds too.
+                        def hubTags = isReference ? scopes.toTags(params.functional_scopes, false) : ''
+                        runRake('cucumber:hub_server_to_server', runHub, hubTags)
                     }
                     stage('Secondary - Finalize') {
                         runRake("cucumber:secondary_finishing", runSecondary, tags_list)
