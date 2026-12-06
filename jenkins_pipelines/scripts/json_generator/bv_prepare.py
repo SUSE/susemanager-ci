@@ -88,8 +88,15 @@ def unzstd(body: bytes, url: str) -> bytes:
         raise SystemExit(f"zstd could not decode the metadata of {url}: {e.stderr.decode(errors='replace')[:200]}")
 
 
-def repo_builds(url: str, deb: bool) -> dict[str, int | None]:
-    """Package name -> newest RPM build time (epoch) of one repository. Debian repos carry no build time (None)."""
+def arches_of(target: str) -> tuple[str, ...]:
+    """RPM architectures a target installs: its own and noarch (servers, proxies and the other minions are x86_64)."""
+    match = re.search(r"(arm|ppc|s390)_minion$", target)
+    return ({"arm": "aarch64", "ppc": "ppc64le", "s390": "s390x"}.get(match.group(1), "x86_64") if match else "x86_64", "noarch")
+
+
+def repo_builds(url: str, deb: bool, arches: tuple[str, ...] = ()) -> dict[str, int | None]:
+    """Package name -> newest RPM build time (epoch) of one repository, only the RPMs of the given architectures.
+    Debian repos carry no build time (None) and no architecture check."""
     url = url.rstrip("/") + "/"
     if deb:
         body = fetch(url + "Packages")
@@ -112,6 +119,8 @@ def repo_builds(url: str, deb: bool) -> dict[str, int | None]:
     builds: dict[str, int | None] = {}
     for pkg in ET.fromstring(body):
         name = next(c.text for c in pkg if local(c.tag) == "name")
+        if next((c.text for c in pkg if local(c.tag) == "arch"), None) not in arches:  # e.g. an aarch64 RPM in an x86_64 target
+            continue
         built = int(next(c.get("build") for c in pkg if local(c.tag) == "time"))
         builds[name] = max(built, builds.get(name, 0))
     return builds
@@ -173,7 +182,7 @@ def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache
     for target, repos in repository_set.items():
         found: dict[str, int | None] = {}
         for url in repos.values():
-            key = (url, is_deb(target))
+            key = (url, is_deb(target), () if is_deb(target) else arches_of(target))
             if key not in cache:
                 cache[key] = repo_builds(*key)
             for name, built in cache[key].items():
@@ -405,6 +414,9 @@ def main(argv=None) -> int:
                         help="directory with <release>.json, the hand-maintained expected packages (default %(default)s)")
     parser.add_argument("--outdir", default="bv-prepare")
     outdir.mkdir(parents=True, exist_ok=True)
+    # a failed rerun must not leave the files of an earlier green run for n8n or a person to pick up
+    for stale in (*outdir.glob("gate*.json"), *outdir.glob("report*.html"), *outdir.glob("hub-*-custom_repositories.json")):
+        stale.unlink()
     sets: dict = {}
     try:
         args = parser.parse_args(argv)

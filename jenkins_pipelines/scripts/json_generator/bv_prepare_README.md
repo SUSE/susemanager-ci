@@ -29,7 +29,7 @@ Jenkins job `bv-prepare` (file `jenkins_pipelines/environments/build-validation/
 | `releases` | `5.1`, `5.2` or `5.1,5.2`. Empty = every version the tickets give a plan for |
 | `proxy_pr_from` | `REL=MINION_KEY`, space separated: copy the SL Micro PR of that minion to the transactional proxy (the `--proxy-pr-from` step of `hub_release_repositories.py`). Default `5.1=slmicro61_minion 5.2=slmicro62_minion`; empty = none. A warning names a minion without PR |
 | `recency_days` | Days a package build may be older than the Jira due date (default 21) |
-| `susemanager_ci_gitrepo`, `susemanager_ci_ref` | Where the code comes from. Defaults are `SUSE/susemanager-ci` `master` |
+| `susemanager_ci_ref` | Branch or tag of `SUSE/susemanager-ci` to run (default `master`). The repository is fixed: the code runs with the Jira token, so a fork cannot be chosen |
 
 The job passes the tickets as one quoted value (`--jira="$BV_JIRA_TICKETS"`), so text typed in the form is data, never an option. Every token must look like `KEY` or `KEY=5.1|5.2`. A bad value, an empty value, more than two tickets or an unknown option gives a `broken` `gate.json` and `report.html` and exit 1.
 
@@ -77,10 +77,10 @@ After the fix, rerun the job. Nothing is cached between runs.
 
 ### The n8n start workflow cannot run it yet
 
-The job defaults point at `SUSE/susemanager-ci` `master`, which does not have this code, and the workflow sends only `jira_tickets` and `recency_days`.
+The job runs `SUSE/susemanager-ci` only, and `master` does not have this code yet. The workflow sends only `jira_tickets` and `recency_days`.
 
-1. Now: make the workflow also send `susemanager_ci_gitrepo=https://github.com/maximenoel8/susemanager-ci.git` and `susemanager_ci_ref=bv-orchestrator`. No Jenkins change, testable at once.
-2. Later: when the branch is merged into `SUSE/susemanager-ci` master, the defaults are right. Remove the two parameters from the workflow.
+1. Now: push the branch to `SUSE/susemanager-ci` and make the workflow also send `susemanager_ci_ref=<that branch>`.
+2. Later: when the branch is merged into master, the default is right. Remove the parameter from the workflow.
 
 ## Tests
 

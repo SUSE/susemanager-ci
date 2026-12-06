@@ -47,6 +47,8 @@ KEY_RE = re.compile(r"([A-Z][A-Z0-9]+-\d+)")
 PR_RE = re.compile(r"PullRequest:/?(\d+)")
 DUE_RE = re.compile(r"(?i)due date\D{0,10}(\d{4}-\d{2}-\d{2})")
 HEADING_RE = re.compile(r"h(\d)\.")
+TOTEST_RE = re.compile(r"\S*:/?ToTest\S*")  # IBS paths come with ":" or ":/" as separator
+PACKAGES_RE = re.compile(r":/?Packages:")
 # Registry of the 5.1 MU containers (MI project), confirmed on MSQA-1061. 5.2 is not derived.
 REGISTRY_HINT = {
     "5.1": "registry.suse.de/suse/sle-15-sp7/update/products/multilinuxmanager51/update/containerfile "
@@ -109,16 +111,16 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
     for mi in MI_RE.findall(description):
         if mi not in mi_ids:
             mi_ids.append(mi)
-    # a :ToTest row means the content is released to test, so it has no PullRequest
+    # a :ToTest repository means that content is released to test, so it has no PullRequest; only that
+    # repository is dropped from the row, an unrelated PullRequest in the same row still counts
     slfo_prs: list[str] = []
     packages_prs: list[str] = []  # server/proxy Packages PRs: only for the release of the ticket
     for row in description.splitlines():
-        if ":ToTest" in row:
-            continue
-        for pr in dict.fromkeys(PR_RE.findall(row)):
+        row_prs = TOTEST_RE.sub("", row)
+        for pr in dict.fromkeys(PR_RE.findall(row_prs)):
             if pr not in slfo_prs:
                 slfo_prs.append(pr)
-            if ":Packages:" in row and pr not in packages_prs:
+            if PACKAGES_RE.search(row_prs) and pr not in packages_prs:
                 packages_prs.append(pr)
     # server/proxy content ("extensions", "server", "proxy" sections) belongs to the release of the ticket only;
     # everything else (client tools, salt, other packages) is shared by 5.1 and 5.2, whichever ticket delivers it

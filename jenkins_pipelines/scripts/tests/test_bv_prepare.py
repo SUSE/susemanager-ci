@@ -72,7 +72,7 @@ class FakeServer(ThreadingHTTPServer):
                 if fragment in path and path.endswith("/repodata/primary.xml.zst"):
                     return self.reply(200, primary_xml(packages).encode())
                 if fragment in path and path.endswith("/Packages"):
-                    return self.reply(200, "".join(f"Package: {n}\nVersion: 1\n\n" for n, _ in packages).encode())
+                    return self.reply(200, "".join(f"Package: {n}\nVersion: 1\n\n" for n, *_ in packages).encode())
                 if fragment in path and path.endswith("/repodata/primary.xml"):
                     return self.reply(200, primary_xml(packages).encode())
             with srv.lock:
@@ -94,7 +94,8 @@ REPOMD = ('<repomd xmlns="http://linux.duke.edu/metadata/repo"><data type="prima
 
 
 def primary_xml(packages):
-    rows = "".join(f'<package type="rpm"><name>{n}</name><time file="1" build="{t}"/></package>' for n, t in packages)
+    rows = "".join(f'<package type="rpm"><name>{n}</name><arch>{(a[0] if a else "x86_64")}</arch><time file="1" build="{t}"/></package>'
+                   for n, t, *a in packages)
     return f'<metadata xmlns="http://linux.duke.edu/metadata/common">{rows}</metadata>'
 
 
@@ -278,6 +279,15 @@ class TestPackageGate(BvPrepareCase):
         server = self.serve(tickets or [jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED, rpms=rpms)
         only = [] if len(tickets or []) > 1 else ["--releases", "5.1"]  # the PR of the fixture ticket is client tools, so 5.2 has a plan too
         return self.run_job(server, "--jira", "MSQA-1061", *extra, *only, *self.expected(packages, **extra_file))
+
+    def test_rpm_of_another_architecture_does_not_satisfy_the_gate(self):
+        result = self.gate_run({EL9: [("mgrctl", epoch("2026-12-01"), "aarch64")]}, {"mgrctl": {"only": ["rhel9_minion"]}})
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        self.assertEqual(self.gate()["missing_packages"]["5.1"]["rhel9_minion"], ["mgrctl"])
+
+    def test_noarch_rpm_satisfies_the_gate(self):
+        result = self.gate_run({EL9: [("mgrctl", epoch("2026-12-01"), "noarch")]}, {"mgrctl": {"only": ["rhel9_minion"]}})
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
 
     def test_expected_package_present_and_fresh_is_green(self):
         result = self.gate_run({EL9: [("venv-salt-minion", epoch("2026-12-01"))]},
@@ -725,7 +735,7 @@ class TestCheckedTargets(unittest.TestCase):
         import bv_prepare
         repository_set = {"rhel9_minion": {"46932": "http://127.0.0.1:1/none/"}}
         self.assertNotIn("rhel8_minion", bv_prepare.package_gate(
-            repository_set, {"packages": {"mgrctl": {"only": ["rhel*_minion"]}}}, None, {("http://127.0.0.1:1/none/", False): {}})[0])
+            repository_set, {"packages": {"mgrctl": {"only": ["rhel*_minion"]}}}, None, {("http://127.0.0.1:1/none/", False, ("x86_64", "noarch")): {}})[0])
         unchecked = bv_prepare.unchecked_targets("5.1", repository_set)
         self.assertIn("rhel8_minion", unchecked)
         self.assertNotIn("rhel9_minion", unchecked)
@@ -826,6 +836,42 @@ class TestBvPrepareBroken(BvPrepareCase):
     def test_ticket_without_mis_is_a_failure(self):
         server = self.serve([jira_issue("MSQA-8", SUMMARY_51, "nothing here")], [])
         self.assertEqual(self.run_job(server, "--jira", "MSQA-8").returncode, EXIT_BROKEN)
+
+
+class TestArchitectureAndRowParsing(BvPrepareCase):
+
+    def test_arch_of_target(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import bv_prepare
+        self.assertEqual(bv_prepare.arches_of("opensuse161arm_minion"), ("aarch64", "noarch"))
+        self.assertEqual(bv_prepare.arches_of("opensuse161ppc_minion"), ("ppc64le", "noarch"))
+        self.assertEqual(bv_prepare.arches_of("sles15sp5s390_minion"), ("s390x", "noarch"))
+        self.assertEqual(bv_prepare.arches_of("server"), ("x86_64", "noarch"))
+
+    def test_totest_repository_does_not_hide_an_unrelated_pr_of_the_same_row(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import hub_release_repositories as hub
+        for sep in (":", ":/"):
+            row = (f"|SL Micro 6.1|SLFO|READY|SLFO:Products:MultiLinuxManagerTools{sep}SL-Micro-6{sep}ToTest "
+                   f"and SLFO:Products:MultiLinuxManagerTools:PullRequest{sep}9672| |\n"
+                   f"|x|y|READY|SLFO:Products:MultiLinuxManagerTools:PullRequest{sep}111{sep}ToTest| |")
+            ticket = hub.parse_ticket(jira_issue("MSQA-1", SUMMARY_51, row))
+            self.assertEqual(ticket["slfo_prs"], ["9672"], sep)
+
+    def test_slash_separated_packages_url_stays_with_its_release(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import hub_release_repositories as hub
+        row = "|SL Micro 6.2|x|READY|SLFO:Products:Multi-Linux-Manager:5.2:Packages:/PullRequest:/68:/SL-Micro| |"
+        ticket = hub.parse_ticket(jira_issue("MSQA-2", SUMMARY_52, row))
+        self.assertEqual(ticket["packages_prs"], ["68"])
+        self.assertEqual(hub.plan_slfo_prs([ticket])["5.1"], [])
+
+    def test_failed_rerun_removes_the_files_of_the_earlier_green_run(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED)
+        self.assertEqual(self.run_job(server, "--jira", "MSQA-1061", "--releases", "5.1").returncode, EXIT_GREEN)
+        self.assertTrue((self.out / "gate-5.1.json").exists())
+        self.assertEqual(self.run_job(server, "--jira", "MSQA-9999").returncode, EXIT_BROKEN)
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["gate.json", "report.html"])
 
 
 if __name__ == "__main__":
