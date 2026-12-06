@@ -62,7 +62,7 @@ ENVIRONMENT_CONFIGURATION = {
   }
 
   # Standard Minions
-  rocky8_minion = {
+  rocky10_minion = {
     mac    = "aa:b2:93:01:01:92"
     name   = "rhlike-minion"
     memory = 2048
