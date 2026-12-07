@@ -20,7 +20,6 @@ def run(params) {
             GString localTfStateFile = "${localSumaformDirPath}terraform.tfstate"
             GString localTfVarsFile = "${localSumaformDirPath}terraform.tfvars"
             GString localTfVarsFullFile = "${localSumaformDirPath}terraform.tfvars.full"
-            GString logFile = "${resultdirbuild}/sumaform.log"
 
             // Detect the new Jenkins setup (containerized worker)
             def isNewJenkins = env.JENKINS_URL?.contains('jenkins.mgr.suse.de') || env.JENKINS_URL?.contains('jenkins.mgr.slc1.suse.org')
@@ -213,7 +212,7 @@ def run(params) {
                             ${cleaningFlags}
 
                         # Apply changes (This will destroy the removed resources)
-                        ${WORKSPACE}/terracumber-cli ${commonParams} --logfile ${logFile} \
+                        ${WORKSPACE}/terracumber-cli ${commonParams} --logfile ${resultdirbuild}/sumaform-cleanup.log --timings-file ${resultdirbuild}/sumaform-cleanup-timings.jsonl --graph-file ${resultdirbuild}/sumaform-cleanup-graph.dot.gz \
                             --init --sumaform-backend ${params.sumaform_backend} \
                             --skip-variables-check \
                             --runstep provision
@@ -238,7 +237,7 @@ def run(params) {
                         cp "${localTfVarsFullFile}" "${localTfVarsFile}"
 
                         # Apply changes
-                        ${WORKSPACE}/terracumber-cli ${commonParams} --logfile ${resultdirbuild}/sumaform.log \
+                        ${WORKSPACE}/terracumber-cli ${commonParams} --logfile ${resultdirbuild}/sumaform.log --timings-file ${resultdirbuild}/sumaform-timings.jsonl --graph-file ${resultdirbuild}/sumaform-graph.dot.gz \
                             --init --sumaform-backend ${params.sumaform_backend} \
                             --skip-variables-check \
                             --runstep provision
@@ -277,7 +276,8 @@ def run(params) {
 
                 stage('Rename tfstate to avoid copying it between runs') {
                     catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
-                        archiveArtifacts artifacts: "results/sumaform/terraform.tfstate"
+                        sh "test -f ${env.WORKSPACE}/results/sumaform/tools/deploy_report/deploy_report.py && python3 ${env.WORKSPACE}/results/sumaform/tools/deploy_report/deploy_report.py --folder ${env.WORKSPACE}/results/${env.BUILD_NUMBER} || true"
+                        archiveArtifacts artifacts: "results/sumaform/terraform.tfstate, results/${env.BUILD_NUMBER}/*-timings.jsonl, results/${env.BUILD_NUMBER}/*-deploy-report.txt, results/${env.BUILD_NUMBER}/*-graph.dot.gz"
                         archiveArtifacts artifacts: "results/sumaform/main.tf"
                         // Delete the old tfstate file after archiving
                         sh "rm -f ${localTfStateFile}"

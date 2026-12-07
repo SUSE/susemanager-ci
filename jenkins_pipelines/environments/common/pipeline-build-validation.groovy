@@ -253,7 +253,7 @@ def run(params) {
                             export TERRAFORM_PLUGINS=${params.bin_plugins_path}
             
                         ./terracumber-cli ${common_params} \
-                            --logfile ${resultdirbuild}/sumaform.log \
+                            --logfile ${resultdirbuild}/sumaform.log --timings-file ${resultdirbuild}/sumaform-timings.jsonl --graph-file ${resultdirbuild}/sumaform-graph.dot.gz \
                             --init \
                             --taint '.*(domain|combustion_disk|cloudinit_disk|ignition_disk|main_disk|data_disk|database_disk|standalone_provisioning|server_extra_nfs_mounts).*' \
                             ${(!params.mode || params.mode == 'BV') ? "--custom-repositories ${WORKSPACE}/custom_repositories.json" : ''} \
@@ -532,7 +532,8 @@ def run(params) {
             }
             finally {
                 stage('Save TF state') {
-                    archiveArtifacts artifacts: "results/sumaform/terraform.tfstate, results/sumaform/.terraform/**/*"
+                    safe.run('deploy-report') { sh "test -f ${env.WORKSPACE}/results/sumaform/tools/deploy_report/deploy_report.py && python3 ${env.WORKSPACE}/results/sumaform/tools/deploy_report/deploy_report.py --folder ${env.WORKSPACE}/results/${env.BUILD_NUMBER} --parallelism ${params.deploy_parallelism ?: 10} || true" }
+                    archiveArtifacts artifacts: "results/sumaform/terraform.tfstate, results/sumaform/.terraform/**/*, results/${env.BUILD_NUMBER}/*-timings.jsonl, results/${env.BUILD_NUMBER}/*-deploy-report.txt, results/${env.BUILD_NUMBER}/*-graph.dot.gz"
                 }
 
                 stage('Get results') {
@@ -853,7 +854,7 @@ def getNodesHandler(params) {
     Set<String> envVar = new HashSet<String>()
     def BootstrapRepositoryStatus = [:]
     def CustomChannelStatus       = [:]
-    def modules = sh(script: "cd ${resultdir}/sumaform; tofu state list",
+    def modules = sh(script: "cd ${resultdir}/sumaform || exit 1; tofu state list",
             returnStdout: true)
     String[] moduleList = modules.split("\n")
     moduleList.each { line ->
