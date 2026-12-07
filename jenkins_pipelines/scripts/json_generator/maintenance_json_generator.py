@@ -579,7 +579,7 @@ def main():
         mi_ids = osc_client.find_maintenance_incidents()
 
     if args.embargo_check:
-        logging.info(f"Remove MIs under embargo")
+        logging.info("Remove MIs under embargo")
         mi_ids = { id for id in mi_ids if not osc_client.mi_is_under_embargo(id) }
 
     find_valid_repos(mi_ids, args.version, args.slfo_pull_requests)

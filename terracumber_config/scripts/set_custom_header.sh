@@ -39,6 +39,9 @@ while [[ $# -gt 0 ]];do
             usage
             shift
             ;;
+        *)
+            usage
+            ;;
     esac
 done
 
