@@ -11,8 +11,14 @@ on:
 permissions:
   contents: read
   actions: read
-  pull-requests: read
+  pull-requests: write
   checks: write
+
+# One scan at a time per branch: SonarCloud refuses a report older than the one it processed last, and an older run
+# must not publish over a newer one. A scan that is still waiting is replaced by a newer one.
+concurrency:
+  group: sonarcloud-${{ github.event_name }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   sonarcloud:
@@ -128,6 +134,69 @@ jobs:
           -Dsonar.scm.revision=${{ github.event.workflow_run.head_sha }}
           -Dsonar.pullrequest.key=${{ env.PR_NUMBER }}
           -Dsonar.pullrequest.base=${{ env.PR_BASE }}
+          -Dsonar.qualitygate.wait=true
+
+    - name: Read the result of the scan
+      id: result
+      if: always() && github.event_name == 'workflow_run' && env.PR_NUMBER != '' && steps.scan.outcome != 'skipped'
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: |
+        set -eo pipefail
+        api=https://sonarcloud.io/api
+        project=uyuni-project_susemanager-ci
+        current_head=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')
+        if [ "${current_head}" != "${HEAD_SHA}" ]; then
+          echo "The pull request moved on to ${current_head}, this scan is obsolete"
+          exit 1
+        fi
+        pull_request=$(curl -fsS "${api}/project_pull_requests/list?project=${project}" \
+          | jq -c --arg key "${PR_NUMBER}" '.pullRequests[] | select(.key == $key)')
+        if [ "$(echo "${pull_request}" | jq -r '.commit.sha')" != "${HEAD_SHA}" ]; then
+          echo "SonarCloud has no analysis of ${HEAD_SHA} for pull request ${PR_NUMBER}"
+          exit 1
+        fi
+        gate=$(echo "${pull_request}" | jq -r '.status.qualityGateStatus')
+        issues=$(echo "${pull_request}" | jq -r '[{n: .status.bugs, l: "bugs"}, {n: .status.vulnerabilities, l: "vulnerabilities"}, {n: .status.codeSmells, l: "code smells"}]
+          | map(select(.n > 0) | "\(.n) \(.l)") | join(", ")')
+        hotspots=$(curl -fsS "${api}/hotspots/search?projectKey=${project}&pullRequest=${PR_NUMBER}&status=TO_REVIEW&ps=1" | jq -r '.paging.total')
+        case "${gate}" in
+          OK) title="Quality gate passed" ;;
+          ERROR) title="Quality gate failed" ;;
+          *) echo "No quality gate result (${gate})"; exit 1 ;;
+        esac
+        {
+          echo "**${title}**"
+          echo
+          echo "- Issues: ${issues:-none}"
+          echo "- Security hotspots to review: ${hotspots}"
+          echo
+          echo "[Open the analysis in SonarCloud](https://sonarcloud.io/dashboard?id=${project}&pullRequest=${PR_NUMBER})"
+        } >"${RUNNER_TEMP}/sonar-summary.md"
+        echo "title=${title}" >>"$GITHUB_OUTPUT"
+
+    - name: Comment the result on the pull request
+      if: always() && steps.result.outcome == 'success'
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        marker='<!-- sonarcloud-scan -->'
+        {
+          echo "${marker}"
+          echo "### SonarCloud"
+          echo
+          cat "${RUNNER_TEMP}/sonar-summary.md"
+        } >"${RUNNER_TEMP}/sonar-comment.md"
+        comment_id=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
+          --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"${marker}\"))) | .id] | first // empty")
+        if [ -n "${comment_id}" ]; then
+          gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" -X PATCH -F body=@"${RUNNER_TEMP}/sonar-comment.md"
+        else
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -X POST -F body=@"${RUNNER_TEMP}/sonar-comment.md"
+        fi
 
     - name: Report the scan result on the pull request
       if: always() && env.CHECK_RUN_ID != ''
@@ -136,6 +205,8 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         JOB_STATUS: ${{ job.status }}
         SCAN_OUTCOME: ${{ steps.scan.outcome }}
+        RESULT_OUTCOME: ${{ steps.result.outcome }}
+        RESULT_TITLE: ${{ steps.result.outputs.title }}
       run: |
         case "${JOB_STATUS}" in
           success)
@@ -148,9 +219,14 @@ jobs:
           cancelled) conclusion=cancelled ;;
           *) conclusion=failure ;;
         esac
+        output=()
+        if [ "${RESULT_OUTCOME}" = "success" ]; then
+          output=(-f "output[title]=${RESULT_TITLE}" -f "output[summary]=$(cat "${RUNNER_TEMP}/sonar-summary.md")")
+        fi
         gh api "repos/${GITHUB_REPOSITORY}/check-runs/${CHECK_RUN_ID}" -X PATCH \
           -f status=completed \
-          -f conclusion="${conclusion}"
+          -f conclusion="${conclusion}" \
+          "${output[@]}"
 
     - name: Scan master
       if: github.event_name == 'push'
