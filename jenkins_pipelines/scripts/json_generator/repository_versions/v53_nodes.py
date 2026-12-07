@@ -2,15 +2,15 @@ from typing import Dict, Set, List, Tuple
 
 # Shared IBS URL prefix
 from .v51_nodes import IBS_URL_PREFIX
-# TODO: When implementing non-beta 5.3 support, import from v52_nodes:
+# NOTE: Non-beta 5.3 support is tracked in https://github.com/SUSE/spacewalk/issues/33021. When implementing it, import from v52_nodes:
 # from .v52_nodes import (
 #     v52_nodes_static_client_tools_repositories,
 #     v52_nodes_dynamic_client_tools_repos,
 # )
 
 # --- BETA 5.3 REPOSITORIES (PLACEHOLDER FOR FUTURE) ---
-# TODO: These were originally defined for 5.2 beta but are preserved here
-# for when 5.3 beta is needed in the future.
+# NOTE: These were originally defined for 5.2 beta but are preserved here
+# for when 5.3 beta is needed in the future, see https://github.com/SUSE/spacewalk/issues/33021.
 
 v53_uyuni_tools_sles_repos_beta: Dict[str, Set[str]] = {
     "server" : {"/SUSE_Updates_Multi-Linux-Manager-Server-SLE_5.3_x86_64/",
@@ -30,7 +30,7 @@ v53_uyuni_tools_sles_repos_beta: Dict[str, Set[str]] = {
 # SLES 5.3 beta: fixed ToTest *image* repo path fragments for server/proxy (not MI
 # maintenance suffixes). Values are joined with IBS_URL_PREFIX in
 # get_v53_static_and_client_tools when variant == "sles" and beta is True.
-# TODO: These paths need to be updated when 5.3 beta project is created
+# NOTE: These paths are updated when the 5.3 beta project is created, see https://github.com/SUSE/spacewalk/issues/33021.
 v53_uyuni_tools_sles_static_repos_beta: Dict[str, Dict[str, str]] = {
     "server": {
         "mlm53_sles_beta_totest_images_sp7": "/SLE-15-SP7:/Update:/Products:/MultiLinuxManager53:/ToTest/images-SP7/repo/SUSE-Multi-Linux-Manager-Server-SLE-5.3-POOL-x86_64-Media1/",
@@ -159,7 +159,7 @@ def get_v53_static_and_client_tools(
     When beta=True, uses v53 Beta-specific client tools (MultiLinuxManagerTools-Beta).
     When beta=False, should use 5.2 stable client tools (update imports when 5.3 stable is released).
     """
-    # TODO: Implement 5.3 non-beta support when it is released.
+    # NOTE: 5.3 non-beta support is implemented when it is released, see https://github.com/SUSE/spacewalk/issues/33021.
     # When beta=True: uses v53 beta-specific repositories defined in this file.
     # When beta=False: currently not implemented (will likely reuse 5.2 stable client tools).
     if not beta:
