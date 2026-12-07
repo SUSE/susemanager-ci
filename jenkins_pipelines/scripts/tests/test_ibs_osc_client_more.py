@@ -24,7 +24,9 @@ def _attributes_xml(embargo: str | None, name: str = 'EmbargoDate') -> str:
     return f'<attributes><attribute namespace="OBS" name="{name}"><value>{embargo}</value></attribute></attributes>'
 
 
-class _InTempDir(unittest.TestCase):
+class _InTempDir:
+    """A mixin for a TestCase: the helper is not a test, so it must not sit in a TestCase class itself."""
+
     def enter_temp_dir(self) -> str:
         old = os.getcwd()
         tmp = tempfile.TemporaryDirectory()
@@ -295,7 +297,7 @@ class PatchinfoIssuesTest(unittest.TestCase):
             self.assertIs(client._mi_has_issues_under_embargo('55'), False)
 
 
-class CheckoutPatchinfoTest(_InTempDir):
+class CheckoutPatchinfoTest(_InTempDir, unittest.TestCase):
 
     def test_only_the_patchinfo_file_is_kept(self):
         cwd = self.enter_temp_dir()

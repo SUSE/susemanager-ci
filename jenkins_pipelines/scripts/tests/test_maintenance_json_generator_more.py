@@ -26,12 +26,8 @@ TESTDATA = Path(__file__).resolve().parent / 'testdata'
 SCRIPT = Path(__file__).resolve().parent.parent / 'json_generator' / 'maintenance_json_generator.py'
 
 
-class _Base(unittest.TestCase):
-    def setUp(self):
-        mjg.create_url.cache_clear()
-        mjg.probe_url.cache_clear()
-        self.addCleanup(mjg.create_url.cache_clear)
-        self.addCleanup(mjg.probe_url.cache_clear)
+class _InTempDir:
+    """A mixin for a TestCase: the helper is not a test, so it must not sit in a TestCase class itself."""
 
     def in_temp_dir(self) -> str:
         old = os.getcwd()
@@ -40,6 +36,14 @@ class _Base(unittest.TestCase):
         self.addCleanup(os.chdir, old)
         os.chdir(tmp.name)
         return os.getcwd()
+
+
+class _Base(_InTempDir, unittest.TestCase):
+    def setUp(self):
+        mjg.create_url.cache_clear()
+        mjg.probe_url.cache_clear()
+        self.addCleanup(mjg.create_url.cache_clear)
+        self.addCleanup(mjg.probe_url.cache_clear)
 
     def parse(self, *argv):
         stderr = io.StringIO()
