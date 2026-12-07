@@ -11,7 +11,7 @@ from smash_client import SmashClient
 IBS_API_URL: str = 'https://api.suse.de'
 
 class IbsOscClient():
-    # TODO: verify if this covers all possible formats for MIs under embargo
+    # NOTE: Not verified against every format MIs under embargo use. Tracked in https://github.com/SUSE/spacewalk/issues/33021.
     _EMBARGO_END_DATE_FORMATS: set[str] = {'%Y-%m-%d %H:%M %Z', '%Y-%m-%d'}
     
     def __init__(self) -> None:
@@ -23,8 +23,8 @@ class IbsOscClient():
         cmd: str = f"qam {status}"
         if group:
             cmd += f" -G {group}"
-        # TODO Find a better way to query the open requests, this is fragile because it depends on external utils
-        # being there
+        # NOTE: Fragile, it depends on external utils being there. A better way to query the open requests is
+        # tracked in https://github.com/SUSE/spacewalk/issues/33021.
         output: str = self._osc_command(cmd)
         lines: list[str] = output.splitlines()
         # Create a set of the maintenance incidents from the output

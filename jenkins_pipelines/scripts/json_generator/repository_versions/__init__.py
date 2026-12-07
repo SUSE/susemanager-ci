@@ -21,7 +21,7 @@ static_52_micro, dynamic_52_micro = get_v52_static_and_client_tools("micro")
 static_52_sles, dynamic_52_sles = get_v52_static_and_client_tools("sles")
 
 # 5.3 Beta (PLACEHOLDER - not yet ready for production use)
-# TODO: Update URLs in v53_nodes.py when 5.3 beta project is created
+# NOTE: The URLs in v53_nodes.py are updated when the 5.3 beta project is created, see https://github.com/SUSE/spacewalk/issues/33021.
 static_53_micro_beta, dynamic_53_micro_beta = get_v53_static_and_client_tools("micro", beta=True)
 static_53_sles_beta, dynamic_53_sles_beta = get_v53_static_and_client_tools("sles", beta=True)
 
