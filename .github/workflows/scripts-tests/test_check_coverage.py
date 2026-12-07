@@ -33,7 +33,7 @@ class TestCheckCoverage(unittest.TestCase):
     def test_the_branches_are_checked_apart_from_the_statements(self):
         # 100 statements all covered and 1 of 2 branches: coverage.py says 99 %, the branches are at 50 %
         data = report(a=(100, 100, 2, 1))
-        self.assertEqual(round(data['files']['a']['summary']['percent_covered']), 99)
+        self.assertAlmostEqual(data['files']['a']['summary']['percent_covered'], 99, delta=0.5)
         self.assertEqual(cc.check(data, 90)[0], ['a: 50.0% of the branches covered (1 of 2 missed), at least 90% are needed'])
         self.assertEqual(cc.check(report(a=(100, 100, 10, 9)), 90)[0], [])
         self.assertEqual(len(cc.check(report(a=(100, 80, 10, 5)), 90)[0]), 2)
