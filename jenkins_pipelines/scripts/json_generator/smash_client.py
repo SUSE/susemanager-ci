@@ -2,6 +2,8 @@ import requests
 
 
 SMASH_EMBARGO_ENDPOINT= 'https://smash.suse.de/api/embargoed-bugs/'
+# Seconds to wait for SMASH: without a timeout a server that does not answer blocks the pipeline for ever
+SMASH_TIMEOUT = 60
 
 class SmashClient():
 
@@ -10,7 +12,7 @@ class SmashClient():
 
     def get_embargoed_bugs_ids(self) -> set[str]:
         if not self._embargoed_ids_cache:
-            res: requests.Response = requests.get(SMASH_EMBARGO_ENDPOINT)
+            res: requests.Response = requests.get(SMASH_EMBARGO_ENDPOINT, timeout=SMASH_TIMEOUT)
             if not res.ok:
                 res.raise_for_status()
 

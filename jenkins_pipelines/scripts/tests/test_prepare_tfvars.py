@@ -143,16 +143,65 @@ class TestToHcl(unittest.TestCase):
     def test_empty_nested_dict(self):
         self.assertEqual(self.gen.to_hcl({"a": {}}), "a = {\n\n}")
 
-    @unittest.expectedFailure
     def test_dict_inside_list_is_valid_hcl(self):
-        # BUG of to_hcl: an object inside a list is written as a top-level "key = value" line without braces
-        # ("l = [a = 1]"), which python-hcl2 cannot read. It should be "l = [{ a = 1 }]". No tfvars of the repository has
-        # an object in a list, so nothing breaks today. Remove the expectedFailure with the fix.
         text = self.gen.to_hcl({"l": [{"a": 1}]})
+        self.assertEqual(text, "l = [{ a = 1 }]")
         self.assertEqual(prepare_tfvars.hcl2.loads(text)["l"], [{"a": 1}])
+
+    def test_objects_in_lists_are_read_back_whatever_they_hold(self):
+        data = {"l": [{"a-b": "x\"y", "n": {"deep": [1, {"k": True}]}, "e": {}}, "plain", [{"z": None}]]}
+        text = self.gen.to_hcl(data)
+        # (python-hcl2 8 keeps the quotes of keys and strings: the script strips them the same way when it reads a file)
+        read = self.gen._normalize_hcl_value(prepare_tfvars.hcl2.loads(text)["l"])
+        self.assertEqual(read[0]["a-b"], 'x"y')
+        self.assertEqual(read[0]["n"]["deep"][1], {"k": True})
+        self.assertEqual(read[0]["e"], {})
+        self.assertEqual(read[1:], ["plain", [{"z": None}]])
+
+    def test_an_empty_object_in_a_list_is_written_without_spaces(self):
+        self.assertEqual(self.gen.to_hcl({"l": [{}]}), "l = [{}]")
+        self.assertEqual(self.gen.to_hcl({"l": [{"a": {}}]}), "l = [{ a = {} }]")
+
+    def test_a_key_that_ends_with_a_new_line_is_quoted_and_escaped(self):
+        # A quoted HCL string cannot span lines: the line feed is written as \n
+        self.assertEqual(self.gen.hcl_key("abc\n"), '"abc\\n"')
+        self.assertEqual(self.gen.hcl_key("abc"), "abc")
+
+    def test_escapes_of_a_file_are_read_as_what_they_mean_and_written_back_the_same(self):
+        # python-hcl2 keeps \\n as two characters: merge + save must not turn \\n into \\\\n
+        path = os.path.join(tempfile.mkdtemp(), "in.tfvars")
+        with open(path, "w") as f:
+            f.write('a = "x\\ny\\tz"\nb = "q\\"r\\\\s"\nm = {\n  "k\\nj" = "v"\n}\n')
+        self.gen.merge_files([path])
+        self.assertEqual(self.gen.data, {"a": "x\ny\tz", "b": 'q"r\\s', "m": {"k\nj": "v"}})
+        self.assertEqual(self.gen.to_hcl(self.gen.data), 'a = "x\\ny\\tz"\nb = "q\\"r\\\\s"\nm = {\n  "k\\nj" = "v"\n}')
+
+    def test_line_feeds_carriage_returns_and_tabs_are_escaped_and_read_back(self):
+        data = {"top": {"k\ney": "line1\nline2\r\tend", "tab\tkey": "v"}}
+        text = self.gen.to_hcl(data)
+        self.assertNotIn("\n\n", text.replace("}\n", ""))
+        self.assertEqual(self.gen.hcl_string("a\nb\rc\td"), "a\\nb\\rc\\td")
+        read = self.gen._normalize_hcl_value(prepare_tfvars.hcl2.loads(text)["top"])
+        self.assertEqual(read, {"k\ney": "line1\nline2\r\tend", "tab\tkey": "v"})
 
     def test_list_values_in_dict_stay_inline(self):
         self.assertEqual(self.gen.to_hcl({"a": ["x", "y"]}), 'a = ["x", "y"]')
+
+
+class TestUserIsNotARegex(TmpDirCase):
+    def test_a_dot_in_the_user_is_a_dot(self):
+        gen = prepare_tfvars.TfvarsGenerator()
+        path = self.write("env.tf", 'axb = {\n  mac = { server = "aa:aa" }\n}\n')
+        with self.assertRaises(ValueError):
+            gen.parse_env_reference_file(path, "a.b")
+        path = self.write("env2.tf", 'a.b = {\n  mac = { server = "bb:bb" }\n}\n')
+        self.assertEqual(gen.parse_env_reference_file(path, "a.b")[0], {"server": "bb:bb"})
+
+    def test_a_user_with_regex_characters_does_not_raise_an_error(self):
+        gen = prepare_tfvars.TfvarsGenerator()
+        path = self.write("env.tf", 'alice = {\n}\n')
+        with self.assertRaises(ValueError):
+            gen.parse_env_reference_file(path, "a(b")
 
 
 class TestParseEnvReferenceFile(TmpDirCase):
@@ -904,11 +953,8 @@ ENVIRONMENT_CONFIGURATION = {
         with self.assertRaises(OSError):
             self.run_main("--output", os.path.join(self.tmp, "nodir", "o"))
 
-    # Known bug: argparse always provides product_version / base_os (as None) in the
-    # parameters, so the defaults in generate_base_config (5.1-released / slmicro61o)
-    # never apply when the options are omitted on the command line; the tfvars then
-    # contain product_version = null and image = null.
-    @unittest.expectedFailure
+    # argparse always gives product_version / base_os (None when omitted): the defaults of generate_base_config
+    # (5.1-released / slmicro61o) must still apply, not product_version = null and image = null.
     def test_defaults_apply_when_options_omitted(self):
         env = self.write("env.tf", ENV_FILE)
         self.run_main("--output", self.output_path(), "--env-file", env, "--user", "alice")
