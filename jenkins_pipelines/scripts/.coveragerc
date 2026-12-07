@@ -1,0 +1,8 @@
+# The coverage of the scripts that the tests of scripts/tests run (the cleaner has its own tests, and its own file).
+# `source` makes coverage list the files that no test imports, with 0%: a new script without tests shows.
+[run]
+branch = True
+source = .
+omit =
+    tests/*
+    test_environment_cleaner/*

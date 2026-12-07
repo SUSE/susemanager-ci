@@ -1,0 +1,25 @@
+[
+  {
+    "name": "Core - Clients",
+    "tags": [{"name": "@core"}],
+    "elements": [
+      {"type": "background", "name": "bg", "steps": [{"result": {"status": "passed"}}]},
+      {"type": "scenario", "name": "Register a Debian client", "tags": [{"name": "@bug_reported"}],
+       "steps": [{"result": {"status": "passed"}}, {"result": {"status": "failed"}}]},
+      {"type": "scenario", "name": "Register a SLES client", "tags": [],
+       "steps": [{"result": {"status": "failed"}}]}
+    ]
+  },
+  {
+    "name": "Core - Proxy",
+    "elements": [
+      {"type": "scenario", "name": "Proxy sync", "tags": [{"name": "@flaky"}],
+       "steps": [{"result": {"status": "failed"}}]},
+      {"type": "scenario", "name": "Proxy ok", "steps": [{"result": {"status": "passed"}}]}
+    ]
+  },
+  {
+    "name": "Core - Clean",
+    "elements": [{"type": "scenario", "name": "fine", "steps": [{"result": {"status": "passed"}}]}]
+  }
+]

@@ -1,4 +1,7 @@
 from datetime import date, datetime, timedelta, timezone
+import os
+import shutil
+import tempfile
 import xml.etree.ElementTree as ET
 from subprocess import CalledProcessError
 import unittest
@@ -15,13 +18,43 @@ class IbsOscClientTestCase(unittest.TestCase):
     def setUp(self):
         self.ibs_client: IbsOscClient = IbsOscClient()
 
+    # The tests call `osc` through the shell. A fake osc on the PATH: the real one needs a configuration, asks for a
+    # password on a terminal when it has none, and would connect to the IBS for a checkout.
+    _FAKE_OSC = """#!/bin/sh
+echo "$@" >> "$OSC_CALLS"
+[ "$1" = "--apiurl" ] || exit 2
+shift 2
+if [ "$1" = "version" ]; then
+    echo 1.6.1
+    exit 0
+fi
+echo "osc: unknown command $*" >&2
+exit 2
+"""
+
+    def _with_fake_osc(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        path = os.path.join(folder, 'osc')
+        with open(path, 'w') as f:
+            f.write(self._FAKE_OSC)
+        os.chmod(path, 0o755)
+        self.calls = os.path.join(folder, 'calls')
+        env = patch.dict(os.environ, {'PATH': folder + os.pathsep + os.environ['PATH'], 'OSC_CALLS': self.calls})
+        env.start()
+        self.addCleanup(env.stop)
+
     def test_osc_command_success(self):
+        self._with_fake_osc()
         version:str = self.ibs_client._osc_command('version')
         # as an example:
         # '1.6.1\n' --> [1, 6, 1] --> [True, True, True] --> all([True, True, True]) will return True
         self.assertTrue(all([char.isdigit() for char in version.replace('\n', '').split('.')]))
-    
+        with open(self.calls) as f:
+            self.assertEqual(f.read(), '--apiurl https://api.suse.de version\n')
+
     def test_osc_command_failure(self):
+        self._with_fake_osc()
         self.assertRaises(CalledProcessError, self.ibs_client._osc_command, '')
         self.assertRaises(CalledProcessError, self.ibs_client._osc_command, 'something')
         # invalid subcommands

@@ -1,0 +1,5 @@
+{
+  "server": {"46386": "http://ibs/sles-server"},
+  "proxy": {"46393": "http://ibs/sles-proxy"},
+  "sles15sp7_minion": {"46215": "http://ibs/minion-a"}
+}

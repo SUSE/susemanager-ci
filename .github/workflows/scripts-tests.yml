@@ -1,20 +1,34 @@
 name: Scripts unit tests
 
+# The scripts that the pipelines run (jenkins_pipelines/scripts, except the test environment cleaner, which has its own
+# workflow) and their tests. They run when a script, a test, a requirements file, or a file that they read changes:
+# - jenkins_pipelines/data: read by the cleaner and the pipelines that call the scripts
+# - terracumber_config/**/*.tfvars: test_real_tfvars runs prepare_tfvars.py on every one of them
 on:
   pull_request:
     paths:
       - 'jenkins_pipelines/scripts/**'
+      - 'jenkins_pipelines/data/**'
+      - 'terracumber_config/**/*.tfvars'
       - '.github/workflows/scripts-tests.yml'
+      - '.github/workflows/scripts-tests/**'
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #v6.0.0
@@ -24,16 +38,24 @@ jobs:
       - name: Install dependencies
         run: |
           python3.11 -m pip install --upgrade pip
-          # tf_vars_generator needs python-hcl2, json_generator needs requests, test_ibs_osc_client needs the osc binary
-          pip3.11 install -r jenkins_pipelines/scripts/tf_vars_generator/requirements.txt requests osc
+          # The requirements of every script, as the pipelines install them: a new version of requests, beautifulsoup4 or
+          # python-hcl2 (Dependabot) is tested with the real library, not with a stub. coverage is for the check below.
+          pip3.11 install -r jenkins_pipelines/scripts/edit_bci_project/requirements.txt \
+                          -r jenkins_pipelines/scripts/tf_vars_generator/requirements.txt \
+                          requests coverage
 
-      - name: Configure osc
-        # test_ibs_osc_client runs `osc --apiurl https://api.suse.de version`; osc exits 1 without a config (it cannot prompt in CI). Dummy credentials, no network call is made.
-        run: |
-          mkdir -p ~/.config/osc
-          printf '%s\n' '[general]' 'apiurl = https://api.suse.de' 'credentials_mgr_class = osc.credentials.PlaintextConfigFileCredentialsManager' '' '[https://api.suse.de]' 'user = ci' 'pass = ci' > ~/.config/osc/oscrc
-          chmod 600 ~/.config/osc/oscrc
-
-      - name: Run tests
+      - name: Tests of the scripts, with coverage
         # Must run from scripts/: tests import json_generator.* and tests.mock_response
-        run: cd jenkins_pipelines/scripts; python3.11 -m unittest discover -s tests -t . -v
+        run: cd jenkins_pipelines/scripts; coverage run -m unittest discover -s tests -t . -v
+
+      - name: Every script has tests
+        # Each file of the scripts needs 90 % of its lines and branches covered, and a script that no test imports fails
+        run: |
+          cd jenkins_pipelines/scripts
+          coverage report --skip-empty
+          coverage json -q -o coverage.json
+          python3.11 ../../.github/workflows/scripts-tests/check_coverage.py coverage.json --root . \
+            --exclude-dir tests --exclude-dir test_environment_cleaner
+
+      - name: Tests of the coverage check
+        run: cd .github/workflows/scripts-tests; python3.11 -m unittest -v test_check_coverage
