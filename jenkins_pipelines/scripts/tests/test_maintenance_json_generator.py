@@ -1058,6 +1058,12 @@ class MaintenanceJsonGeneratorTestCase(unittest.TestCase):
 
         self.assertRaises(OSError, read_mi_ids_from_file, 'file_not_found.txt')
 
+    def test_no_mi_discovery_flag(self):
+        sys.argv = ['maintenance_json_generator.py', '-v', '52-sles']
+        self.assertFalse(parse_cli_args().no_mi_discovery)
+        sys.argv = ['maintenance_json_generator.py', '-v', '52-sles', '--no-mi-discovery', '--slfo-pull-request', '9674']
+        self.assertTrue(parse_cli_args().no_mi_discovery)
+
     def test_merge_mi_ids(self):
         test_file_path = TESTDATA_DIR / 'mi_ids_file.txt'
         test_file_path_str = str(test_file_path)
