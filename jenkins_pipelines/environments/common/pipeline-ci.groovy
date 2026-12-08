@@ -328,27 +328,30 @@ def run(params) {
                     def sequentialFamilies = ['server', 'clients', 'onboarding', 'salt', 'actions', 'proxy',
                                               'misc', 'cobbler', 'shared_state', 'diskcheck']
                     def parallelFamilies = ['server', 'clients']
-                    stage('Secondary - Sequential') {
-                        sequentialFamilies.each { family ->
-                            stage("Sequential - ${family}") {
-                                runRake("cucumber:secondary_seq_${family}", runSecondary, tags_list)
-                            }
-                        }
-                    }
-                    stage('Secondary - Parallel') {
-                        def branches = [:]
-                        for (int i = 0; i < parallelFamilies.size(); i++) {
-                            def family = parallelFamilies[i]
-                            def portOffset = i * 10
-                            branches["Parallel - ${family}"] = {
-                                stage("Parallel - ${family}") {
-                                    // The offset travels in the rake prefix: the command runs on the controller.
-                                    runRake("${params.rake_namespace ?: 'cucumber'}:secondary_par_${family}", runSecondary,
-                                            "export CAPYBARA_PORT_OFFSET=${portOffset}; ${tags_list}")
+                    // Reference jobs run no secondary tests: leave these stages out instead of showing them skipped.
+                    if (!isReference) {
+                        stage('Secondary - Sequential') {
+                            sequentialFamilies.each { family ->
+                                stage("Sequential - ${family}") {
+                                    runRake("cucumber:secondary_seq_${family}", runSecondary, tags_list)
                                 }
                             }
                         }
-                        parallel branches
+                        stage('Secondary - Parallel') {
+                            def branches = [:]
+                            for (int i = 0; i < parallelFamilies.size(); i++) {
+                                def family = parallelFamilies[i]
+                                def portOffset = i * 10
+                                branches["Parallel - ${family}"] = {
+                                    stage("Parallel - ${family}") {
+                                        // The offset travels in the rake prefix: the command runs on the controller.
+                                        runRake("${params.rake_namespace ?: 'cucumber'}:secondary_par_${family}", runSecondary,
+                                                "export CAPYBARA_PORT_OFFSET=${portOffset}; ${tags_list}")
+                                    }
+                                }
+                            }
+                            parallel branches
+                        }
                     }
                     stage('Hub Testing') {
                         // Other jobs run the whole hub set; only the reference job narrows it by scope.
@@ -356,8 +359,10 @@ def run(params) {
                         def hubTags = isReference ? scopes.toTags(params.functional_scopes, false) : ''
                         runRake('cucumber:hub_server_to_server', runHub, hubTags)
                     }
-                    stage('Secondary - Finalize') {
-                        runRake("cucumber:secondary_finishing", runSecondary, tags_list)
+                    if (!isReference) {
+                        stage('Secondary - Finalize') {
+                            runRake("cucumber:secondary_finishing", runSecondary, tags_list)
+                        }
                     }
                 }
             }
