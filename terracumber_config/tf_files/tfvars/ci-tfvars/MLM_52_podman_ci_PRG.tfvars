@@ -98,4 +98,6 @@ BASE_CONFIGURATIONS = {
 }
 MAIL_SUBJECT          = "Results 5.2-PODMAN-PRG $status: $tests scenarios ($failures failed, $errors errors, $skipped skipped, $passed passed)"
 MAIL_SUBJECT_ENV_FAIL = "Results 5.2-PODMAN-PRG: Environment setup failed"
+MAIL_FROM             = "jenkins@suse.de"
+MAIL_TO               = "galaxy-ci@suse.de"
 LOCATION              = "prg2"
