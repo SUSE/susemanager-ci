@@ -7,6 +7,7 @@ import org.jenkinsci.plugins.pipeline.modeldefinition.Utils
 def run(params) {
     if (load('jenkins_pipelines/environments/common/helpers/quiet-window.groovy').skipIfQuiet()) { return }
     def safe = load('jenkins_pipelines/environments/common/helpers/safe-step.groovy')
+    def scopes = load('jenkins_pipelines/environments/common/helpers/scopes-to-tags.groovy')
     ansiColor('xterm') {
         timestamps {
             // Capybara configuration
@@ -29,6 +30,13 @@ def run(params) {
             def runCore = params.must_run_core == null ? true : params.must_run_core
             def runSecondary = params.must_run_secondary == null ? true : params.must_run_secondary
             def runHub = params.must_run_hub == null ? true : params.must_run_hub
+            // mode 'reference': plain reference environment (@reference scenarios, sanity check still runs),
+            // plus functional_scopes narrowing the Hub Testing stage.
+            def isReference = params.mode == 'reference'
+            // REFERENCE_ENV enables the @reference scenarios of the testsuite (Rocky 10 and Ubuntu 24.04 sync).
+            if (isReference) {
+                env.exports = "${env.exports} export REFERENCE_ENV=true;"
+            }
             def server_container_registry = params.server_container_registry ?: ''
             def proxy_container_registry = params.proxy_container_registry ?: ''
             def server_container_image = params.server_container_image ?: ''
@@ -87,16 +95,9 @@ def run(params) {
                 print "Previous product commit: ${previous_commit}"
             }
 
-            def isNewJenkins = env.JENKINS_URL?.contains('jenkins.mgr.suse.de') || env.JENKINS_URL?.contains('jenkins.mgr.slc1.suse.org')
-            def credInit = isNewJenkins
-                    ? 'set +x; credFile=$(mktemp); echo "$SECRET_CONTENT" > "${credFile}"; chmod 600 "${credFile}"; . "${credFile}"; rm -f "${credFile}"; set -x'
-                    : 'set +x; . /home/jenkins/.credentials; set -x'
+            def credInit = 'set +x; credFile=$(mktemp); echo "$SECRET_CONTENT" > "${credFile}"; chmod 600 "${credFile}"; . "${credFile}"; rm -f "${credFile}"; set -x'
             def withCreds = { Closure body ->
-                if (isNewJenkins) {
-                    withCredentials([string(credentialsId: 'sumaform-secrets', variable: 'SECRET_CONTENT')]) { body() }
-                } else {
-                    body()
-                }
+                withCredentials([string(credentialsId: 'sumaform-secrets', variable: 'SECRET_CONTENT')]) { body() }
             }
 
             env.common_params = "--outputdir ${resultdir} --tf ${params.tf_file} --gitfolder ${resultdir}/sumaform --tf_variables_description_file=${tfVariablesFile} --terraform-bin ${params.bin_path}"
@@ -137,31 +138,6 @@ def run(params) {
                         def location = sh(script: "grep -oP '^LOCATION\\s*=\\s*\"\\K[^\"]+' ${params.deployment_tfvars}", returnStdout: true).trim()
                         def mirror = sh(script: "sed -n '/^  ${location} = {/,/}/p' susemanager-ci/terracumber_config/tf_files/tfvars/location.tfvars | grep -oP 'mirror\\s*=\\s*\"\\K[^\"]+'", returnStdout: true).trim()
                         sh "ssh root@${mirror} -t \"test -x /usr/local/bin/minima-${mirror_scope}.sh && /usr/local/bin/minima-${mirror_scope}.sh || echo 'no mirror script for this scope'\""
-                    }
-                }
-
-                // --- Deploy (mechanism copied from pipeline-build-validation.groovy,
-                //     proven against mlm52_personal.tfvars) ---
-                stage('Build containers') {
-                    if (params.container_project && params.mi_project && params.must_deploy) {
-                        def SCRIPT_DIR = "${WORKSPACE}/susemanager-ci/jenkins_pipelines/scripts/edit_bci_project"
-                        sh """
-                        set -e
-                        python3 -m venv ${WORKSPACE}/venv || true
-                        if [ ! -x ${WORKSPACE}/venv/bin/python3 ]; then
-                            echo "venv creation incomplete/failed (missing bin/python3) - likely no working ensurepip bundled with this image's python3-venv package. Recreating without pip and bootstrapping it manually."
-                            rm -rf ${WORKSPACE}/venv
-                            python3 -m venv --without-pip ${WORKSPACE}/venv
-                            curl -sS https://bootstrap.pypa.io/get-pip.py | ${WORKSPACE}/venv/bin/python3
-                        fi
-                    """
-                        sh "${WORKSPACE}/venv/bin/pip install -r ${SCRIPT_DIR}/requirements.txt"
-                        sh(script: "${WORKSPACE}/venv/bin/python ${SCRIPT_DIR}/edit.py --container-project ${params.container_project} --mi-project ${params.mi_project}", returnStdout: true)
-                        def custom_project_path = "registry.suse.de/${params.container_project.toLowerCase().replaceAll(':', '/')}/containerfile"
-                        server_container_registry = custom_project_path
-                        proxy_container_registry = custom_project_path
-                    } else if (isNewJenkins) {
-                        Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
 
@@ -227,11 +203,9 @@ def run(params) {
                             }
                             commonArgs += " --inject CUCUMBER_GITREPO=${params.cucumber_gitrepo}"
                             commonArgs += " --inject CUCUMBER_BRANCH=${params.cucumber_ref}"
-                            if (isNewJenkins) {
-                                commonArgs += " --inject HYPERVISOR_PRIVATE_SSH_KEY_PATH=\"/home/jenkins/.ssh/id_ed25519.worker\""
-                                commonArgs += " --inject CONTROLLER_PUBLIC_SSH_KEY_PATH=\"/home/jenkins/.ssh/id_ed25519.pub.controller\""
-                                commonArgs += " --inject S390_LOCAL_USER=\"${s390LocalUser}\""
-                            }
+                            commonArgs += " --inject HYPERVISOR_PRIVATE_SSH_KEY_PATH=\"/home/jenkins/.ssh/id_ed25519.worker\""
+                            commonArgs += " --inject CONTROLLER_PUBLIC_SSH_KEY_PATH=\"/home/jenkins/.ssh/id_ed25519.pub.controller\""
+                            commonArgs += " --inject S390_LOCAL_USER=\"${s390LocalUser}\""
                             if (product_version) {
                                 commonArgs += " --inject PRODUCT_VERSION=${product_version}"
                             }
@@ -280,18 +254,21 @@ def run(params) {
                                 sh script: cucumberCmd(rakeTarget), returnStatus: true
                             }
                         }
-                    } else if (isNewJenkins) {
+                    } else {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
 
-                stage('Product changes') {
-                    if (showProductChanges) {
-                        // Comparison between the previous and the current git revision of the spacewalk (or uyuni)
-                        // repository pushed in IBS (or OBS), run on the controller.
-                        sh script: "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/testsuite.log --runstep cucumber --cucumber-cmd 'cd /root/spacewalk/; git --no-pager log --pretty=format:\"%h %<(16,trunc)%cn  %s  %d\" ${previous_commit}..${product_commit}'", returnStatus: true
-                    } else if (isNewJenkins) {
-                        Utils.markStageSkippedForConditional(STAGE_NAME)
+                // Reference jobs never show product changes: leave the stage out instead of showing it skipped.
+                if (!isReference) {
+                    stage('Product changes') {
+                        if (showProductChanges) {
+                            // Comparison between the previous and the current git revision of the spacewalk (or uyuni)
+                            // repository pushed in IBS (or OBS), run on the controller.
+                            sh script: "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/testsuite.log --runstep cucumber --cucumber-cmd 'cd /root/spacewalk/; git --no-pager log --pretty=format:\"%h %<(16,trunc)%cn  %s  %d\" ${previous_commit}..${product_commit}'", returnStatus: true
+                        } else {
+                            Utils.markStageSkippedForConditional(STAGE_NAME)
+                        }
                     }
                 }
 
@@ -309,7 +286,7 @@ def run(params) {
                             sh cucumberCmd('cucumber:core')
                             sh cucumberCmd('cucumber:reposync')
                         }
-                    } else if (isNewJenkins) {
+                    } else {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
@@ -318,7 +295,7 @@ def run(params) {
                         withIdleTimeout {
                             sh cucumberCmd('cucumber:proxy')
                         }
-                    } else if (isNewJenkins) {
+                    } else {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
@@ -327,26 +304,12 @@ def run(params) {
                         withIdleTimeout {
                             sh cucumberCmd('parallel:init_clients')
                         }
-                    } else if (isNewJenkins) {
+                    } else {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
                 stage('Secondary') {
-                    def tags_list = ""
-                    // When triggered by cron the Active Choices plugin (JENKINS-42568) always returns
-                    // the first checkbox value instead of none, so ignore functional_scopes on timer builds.
-                    def isTimerTriggered = currentBuild.getBuildCauses('hudson.triggers.TimerTrigger$TimerTriggerCause')
-                    def effectiveScopes = isTimerTriggered ? '' : params.functional_scopes
-                    if (runSecondary && effectiveScopes) {
-                        // Re-add the @ prefix stripped from the job parameters, then join as an OR expression.
-                        def transformed_scopes = effectiveScopes.split(',')
-                                .collect { it.trim() }
-                                .collect { it.startsWith('@') ? it : "@${it}" }
-                                .join(' or ')
-                        // --cucumber-cmd is single-quoted and rake re-splits TAGS through a shell,
-                        // so the value carries its own quotes rather than nesting single ones.
-                        tags_list = "export TAGS=\"\\\"${transformed_scopes}\\\"\"; "
-                    }
+                    def tags_list = runSecondary ? scopes.toTags(params.functional_scopes, true) : ''
                     // A failing sub-stage marks itself and the build FAILURE but the next one still runs,
                     // so a secondary failure no longer skips hub testing or the finalize step.
                     def runRake = { String task, boolean enabled, String tags = '' ->
@@ -355,7 +318,7 @@ def run(params) {
                             catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
                                 withIdleTimeout { sh cucumberCmd(task, tags) }
                             }
-                        } else if (isNewJenkins) {
+                        } else {
                             Utils.markStageSkippedForConditional(STAGE_NAME)
                         }
                     }
@@ -365,33 +328,41 @@ def run(params) {
                     def sequentialFamilies = ['server', 'clients', 'onboarding', 'salt', 'actions', 'proxy',
                                               'misc', 'cobbler', 'shared_state', 'diskcheck']
                     def parallelFamilies = ['server', 'clients']
-                    stage('Secondary - Sequential') {
-                        sequentialFamilies.each { family ->
-                            stage("Sequential - ${family}") {
-                                runRake("cucumber:secondary_seq_${family}", runSecondary, tags_list)
-                            }
-                        }
-                    }
-                    stage('Secondary - Parallel') {
-                        def branches = [:]
-                        for (int i = 0; i < parallelFamilies.size(); i++) {
-                            def family = parallelFamilies[i]
-                            def portOffset = i * 10
-                            branches["Parallel - ${family}"] = {
-                                stage("Parallel - ${family}") {
-                                    // The offset travels in the rake prefix: the command runs on the controller.
-                                    runRake("${params.rake_namespace ?: 'cucumber'}:secondary_par_${family}", runSecondary,
-                                            "export CAPYBARA_PORT_OFFSET=${portOffset}; ${tags_list}")
+                    // Reference jobs run no secondary tests: leave these stages out instead of showing them skipped.
+                    if (!isReference) {
+                        stage('Secondary - Sequential') {
+                            sequentialFamilies.each { family ->
+                                stage("Sequential - ${family}") {
+                                    runRake("cucumber:secondary_seq_${family}", runSecondary, tags_list)
                                 }
                             }
                         }
-                        parallel branches
+                        stage('Secondary - Parallel') {
+                            def branches = [:]
+                            for (int i = 0; i < parallelFamilies.size(); i++) {
+                                def family = parallelFamilies[i]
+                                def portOffset = i * 10
+                                branches["Parallel - ${family}"] = {
+                                    stage("Parallel - ${family}") {
+                                        // The offset travels in the rake prefix: the command runs on the controller.
+                                        runRake("${params.rake_namespace ?: 'cucumber'}:secondary_par_${family}", runSecondary,
+                                                "export CAPYBARA_PORT_OFFSET=${portOffset}; ${tags_list}")
+                                    }
+                                }
+                            }
+                            parallel branches
+                        }
                     }
                     stage('Hub Testing') {
-                        runRake('cucumber:hub_server_to_server', runHub)
+                        // Other jobs run the whole hub set; only the reference job narrows it by scope.
+                        // Its functional_scopes is a plain string, so it is valid on cron builds too.
+                        def hubTags = isReference ? scopes.toTags(params.functional_scopes, false) : ''
+                        runRake('cucumber:hub_server_to_server', runHub, hubTags)
                     }
-                    stage('Secondary - Finalize') {
-                        runRake("cucumber:secondary_finishing", runSecondary, tags_list)
+                    if (!isReference) {
+                        stage('Secondary - Finalize') {
+                            runRake("cucumber:secondary_finishing", runSecondary, tags_list)
+                        }
                     }
                 }
             }
