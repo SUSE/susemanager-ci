@@ -71,8 +71,14 @@ module "base_core" {
   }
 }
 
-module "build_validation_module" {
-  source = "./modules/build_validation"
+# Keeps resources from existing state after the module label rename (safe no-op without prior state).
+moved {
+  from = module.build_validation_module
+  to   = module.test_environment_module
+}
+
+module "test_environment_module" {
+  source = "./modules/test_environment"
 
   providers = {
     libvirt.host_old_sle = libvirt
@@ -138,7 +144,7 @@ module "build_validation_module" {
 output "configuration" {
   sensitive = true
   value = {
-    controller = module.build_validation_module.configuration.controller
-    server     = module.build_validation_module.configuration.server_configuration
+    controller = module.test_environment_module.configuration.controller
+    server     = module.test_environment_module.configuration.server_configuration
   }
 }
