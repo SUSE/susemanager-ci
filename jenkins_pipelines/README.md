@@ -103,4 +103,4 @@ python3 scripts/tf_vars_generator/prepare_tfvars.py \
 
 The output file is then passed to terracumber via `--tf_configuration_files`.
 
-For the full picture of how the tfvars files are structured and how they map to the sumaform `build_validation` module, see [terracumber_config/README.md](../terracumber_config/README.md).
+For the full picture of how the tfvars files are structured and how they map to the sumaform `test_environment` module, see [terracumber_config/README.md](../terracumber_config/README.md).
