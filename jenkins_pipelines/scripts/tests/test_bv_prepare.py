@@ -813,6 +813,20 @@ class TestCheckedTargets(unittest.TestCase):
         self.assertNotIn("rhel9_minion", unchecked)
 
 
+class TestContentScopes(unittest.TestCase):
+    def test_server_content_skips_client_targets(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import bv_prepare
+        url = "http://127.0.0.1:1/none/"
+        repository_set = {"server": {"1": url}, "sles15sp5_minion": {"1": url}}
+        cache = {(url, False, ("x86_64", "noarch")): {}}
+        expected = {"packages": {"mgrctl": {"scope": "server"}, "spacewalk-client-tools": {}}}
+        missing = bv_prepare.package_gate(repository_set, expected, None, cache, bv_prepare.CONTENT_SCOPES["server"])[0]
+        self.assertEqual(missing, {"server": ["mgrctl"]})
+        everything = bv_prepare.package_gate(repository_set, expected, None, cache)[0]
+        self.assertIn("sles15sp5_minion", everything)
+
+
 class TestFamilies(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(SCRIPT.parent))

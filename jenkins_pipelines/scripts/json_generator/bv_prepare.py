@@ -175,11 +175,19 @@ def unchecked_targets(release: str, repository_set: dict) -> list[str]:
     return [t for t in expected_targets(release, repository_set) if t not in repository_set]
 
 
-def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache: dict) -> tuple[dict, dict]:
+# campaign content (form "Content 5.x") -> target scopes the package gate checks; unset = everything
+CONTENT_SCOPES = {"server": {"server", "proxy"}, "client_tools": {"client"}, "server+client_tools": {"server", "proxy", "client"}}
+
+
+def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache: dict,
+                 scopes: set[str] | None = None) -> tuple[dict, dict]:
     """(missing, stale) per target that receives a custom repository. Required packages must be on every such
-    target they apply to; watched ones only when some repository of the set ships them."""
+    target they apply to; watched ones only when some repository of the set ships them.
+    scopes: only targets of these scopes are checked (server-only content must not need client tools)."""
     builds: dict[str, dict] = {}
     for target, repos in repository_set.items():
+        if scopes and scope_of(target) not in scopes:
+            continue
         found: dict[str, int | None] = {}
         for url in repos.values():
             key = (url, is_deb(target), () if is_deb(target) else arches_of(target))
@@ -219,6 +227,9 @@ def validate(args) -> None:
     if not re.fullmatch(r"[0-9]{1,4}", args.recency_days) or not 1 <= int(args.recency_days) <= MAX_RECENCY_DAYS:
         raise SystemExit(f"bad recency_days {args.recency_days!r}: expected a whole number of days, 1 to {MAX_RECENCY_DAYS}")
     args.recency_days = int(args.recency_days)
+    bad = [c for c in (a.partition("=")[2] for a in args.content.split()) if c not in CONTENT_SCOPES]
+    if bad:
+        raise SystemExit(f"bad --content value {bad[0]!r}: expected REL=server|client_tools|server+client_tools")
 
 
 def prepare(args, outdir: Path, sets: dict) -> dict:
@@ -242,6 +253,7 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
         "blockers": [], "not_ready_rows": {release: [] for release in plan},
     }
     cache: dict = {}
+    content_scopes = {r: CONTENT_SCOPES[c[0]] for r, c in hub.per_release(args.content.split(), "--content").items() if c}
     proxy_from = {r: v[0] for r, v in hub.per_release(args.proxy_pr_from.split(), "--proxy-pr-from").items()}
     # the policy of a ticket's release is needed for its rows even when only the other version is built
     expected_by_release = {release: load_expected(Path(args.expected_dir), release) for release in {*plan, *(t["release"] for t in tickets)}}
@@ -295,7 +307,7 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
         if expected is None:
             gate["blockers"].append(f"{release}: no expected-package file {Path(args.expected_dir) / (release + '.json')}, packages cannot be checked")
         gate["missing_packages"][release], gate["stale_packages"][release] = (
-            package_gate(repository_set, expected, cutoff, cache) if expected else ({}, {}))
+            package_gate(repository_set, expected, cutoff, cache, content_scopes.get(release)) if expected else ({}, {}))
         unchecked = unchecked_targets(release, repository_set)
         if unchecked:
             gate["warnings"].append(f"{release}: no custom repository for {', '.join(unchecked)}, packages not checked there")
@@ -409,6 +421,9 @@ def main(argv=None) -> int:
                              "(same step as hub_release_repositories --proxy-pr-from; empty = none; default %(default)s)")
     parser.add_argument("--releases", default="", help="versions to build, comma separated, e.g. 5.2 or 5.1,5.2 "
                         "(default: every version the tickets give a plan for)")
+    parser.add_argument("--content", default="", metavar="REL=CONTENT",
+                        help="what each version ships, space separated: server, client_tools or server+client_tools "
+                             "(e.g. '5.1=server 5.2=server+client_tools'); the package gate skips the other targets. Empty = all")
     parser.add_argument("--recency-days", default="21", help="recorded in gate.json (default %(default)s)")
     parser.add_argument("--expected-dir", default=str(Path(__file__).resolve().parent / "expected_packages"),
                         help="directory with <release>.json, the hand-maintained expected packages (default %(default)s)")
