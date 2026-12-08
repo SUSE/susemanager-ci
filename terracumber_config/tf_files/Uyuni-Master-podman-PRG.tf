@@ -161,7 +161,7 @@ module "cucumber_testsuite" {
       runtime              = "podman"
       container_registry   = "registry.opensuse.org/systemsmanagement/uyuni/master/containerfile"
       container_tag        = "latest"
-      main_disk_size       = 40
+      main_disk_size       = 60
       repository_disk_size = 250
       database_disk_size   = 60
       large_deployment     = true
