@@ -95,16 +95,9 @@ def run(params) {
                 print "Previous product commit: ${previous_commit}"
             }
 
-            def isNewJenkins = env.JENKINS_URL?.contains('jenkins.mgr.suse.de') || env.JENKINS_URL?.contains('jenkins.mgr.slc1.suse.org')
-            def credInit = isNewJenkins
-                    ? 'set +x; credFile=$(mktemp); echo "$SECRET_CONTENT" > "${credFile}"; chmod 600 "${credFile}"; . "${credFile}"; rm -f "${credFile}"; set -x'
-                    : 'set +x; . /home/jenkins/.credentials; set -x'
+            def credInit = 'set +x; credFile=$(mktemp); echo "$SECRET_CONTENT" > "${credFile}"; chmod 600 "${credFile}"; . "${credFile}"; rm -f "${credFile}"; set -x'
             def withCreds = { Closure body ->
-                if (isNewJenkins) {
-                    withCredentials([string(credentialsId: 'sumaform-secrets', variable: 'SECRET_CONTENT')]) { body() }
-                } else {
-                    body()
-                }
+                withCredentials([string(credentialsId: 'sumaform-secrets', variable: 'SECRET_CONTENT')]) { body() }
             }
 
             env.common_params = "--outputdir ${resultdir} --tf ${params.tf_file} --gitfolder ${resultdir}/sumaform --tf_variables_description_file=${tfVariablesFile} --terraform-bin ${params.bin_path}"
@@ -168,7 +161,7 @@ def run(params) {
                         def custom_project_path = "registry.suse.de/${params.container_project.toLowerCase().replaceAll(':', '/')}/containerfile"
                         server_container_registry = custom_project_path
                         proxy_container_registry = custom_project_path
-                    } else if (isNewJenkins) {
+                    } else {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
@@ -235,11 +228,9 @@ def run(params) {
                             }
                             commonArgs += " --inject CUCUMBER_GITREPO=${params.cucumber_gitrepo}"
                             commonArgs += " --inject CUCUMBER_BRANCH=${params.cucumber_ref}"
-                            if (isNewJenkins) {
-                                commonArgs += " --inject HYPERVISOR_PRIVATE_SSH_KEY_PATH=\"/home/jenkins/.ssh/id_ed25519.worker\""
-                                commonArgs += " --inject CONTROLLER_PUBLIC_SSH_KEY_PATH=\"/home/jenkins/.ssh/id_ed25519.pub.controller\""
-                                commonArgs += " --inject S390_LOCAL_USER=\"${s390LocalUser}\""
-                            }
+                            commonArgs += " --inject HYPERVISOR_PRIVATE_SSH_KEY_PATH=\"/home/jenkins/.ssh/id_ed25519.worker\""
+                            commonArgs += " --inject CONTROLLER_PUBLIC_SSH_KEY_PATH=\"/home/jenkins/.ssh/id_ed25519.pub.controller\""
+                            commonArgs += " --inject S390_LOCAL_USER=\"${s390LocalUser}\""
                             if (product_version) {
                                 commonArgs += " --inject PRODUCT_VERSION=${product_version}"
                             }
@@ -288,7 +279,7 @@ def run(params) {
                                 sh script: cucumberCmd(rakeTarget), returnStatus: true
                             }
                         }
-                    } else if (isNewJenkins) {
+                    } else {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
@@ -298,7 +289,7 @@ def run(params) {
                         // Comparison between the previous and the current git revision of the spacewalk (or uyuni)
                         // repository pushed in IBS (or OBS), run on the controller.
                         sh script: "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/testsuite.log --runstep cucumber --cucumber-cmd 'cd /root/spacewalk/; git --no-pager log --pretty=format:\"%h %<(16,trunc)%cn  %s  %d\" ${previous_commit}..${product_commit}'", returnStatus: true
-                    } else if (isNewJenkins) {
+                    } else {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
@@ -317,7 +308,7 @@ def run(params) {
                             sh cucumberCmd('cucumber:core')
                             sh cucumberCmd('cucumber:reposync')
                         }
-                    } else if (isNewJenkins) {
+                    } else {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
@@ -326,7 +317,7 @@ def run(params) {
                         withIdleTimeout {
                             sh cucumberCmd('cucumber:proxy')
                         }
-                    } else if (isNewJenkins) {
+                    } else {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
@@ -335,7 +326,7 @@ def run(params) {
                         withIdleTimeout {
                             sh cucumberCmd('parallel:init_clients')
                         }
-                    } else if (isNewJenkins) {
+                    } else {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
@@ -349,7 +340,7 @@ def run(params) {
                             catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
                                 withIdleTimeout { sh cucumberCmd(task, tags) }
                             }
-                        } else if (isNewJenkins) {
+                        } else {
                             Utils.markStageSkippedForConditional(STAGE_NAME)
                         }
                     }
