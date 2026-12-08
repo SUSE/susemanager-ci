@@ -396,16 +396,23 @@ def run(params) {
                                         skipPublishingChecks: true
                             }
                         }
-                        // Send email. The mail step reads the variable defaults of the BV variables file
-                        // ("Set in TFVARS"), so the subject and URL are passed as TF_VAR_* overrides.
-                        // Nightly jobs keep the MAIL_SUBJECT* from their deployment tfvars (status and counts),
-                        // as pipeline.groovy does; only the URL prefix is injected. Other jobs get generic subjects.
-                        def mailEnv = ["TF_VAR_URL_PREFIX=${env.JOB_URL.replaceAll('/+$', '')}"]
-                        if (!isNightly) {
-                            mailEnv += ["TF_VAR_MAIL_SUBJECT=CI ${product_version} #${BUILD_NUMBER}",
-                                        "TF_VAR_MAIL_SUBJECT_ENV_FAIL=CI ${product_version} #${BUILD_NUMBER}: environment failed"]
-                        }
+                        // Send email. The mail step does not read the deployment tfvars: it uses the variable defaults of
+                        // the BV variables file ("Set in TFVARS", galaxy-noise@), so everything is passed as TF_VAR_* overrides.
+                        // Nightly jobs take MAIL_SUBJECT* from their deployment tfvars (status and counts are filled in by
+                        // terracumber) and mail galaxy-ci@, as pipeline.groovy does. Other jobs get generic subjects.
                         if (!safe.run('mail') {
+                            def mailEnv = ["TF_VAR_URL_PREFIX=${env.JOB_URL.replaceAll('/+$', '')}"]
+                            if (isNightly) {
+                                def tfvarsValue = { String key ->
+                                    sh(script: "grep -oP '^${key}\\s*=\\s*\"\\K[^\"]+' ${params.deployment_tfvars}", returnStdout: true).trim()
+                                }
+                                mailEnv += ['TF_VAR_MAIL_FROM=jenkins@suse.de', 'TF_VAR_MAIL_TO=galaxy-ci@suse.de']
+                                mailEnv += ['TF_VAR_MAIL_SUBJECT=' + tfvarsValue('MAIL_SUBJECT'),
+                                            'TF_VAR_MAIL_SUBJECT_ENV_FAIL=' + tfvarsValue('MAIL_SUBJECT_ENV_FAIL')]
+                            } else {
+                                mailEnv += ["TF_VAR_MAIL_SUBJECT=CI ${product_version} #${BUILD_NUMBER}",
+                                            "TF_VAR_MAIL_SUBJECT_ENV_FAIL=CI ${product_version} #${BUILD_NUMBER}: environment failed"]
+                            }
                             // the mail templates append /<BUILD_NUMBER>, so the job URL must not end with a slash
                             withEnv(mailEnv) {
                                 sh "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/mail.log --runstep mail"
