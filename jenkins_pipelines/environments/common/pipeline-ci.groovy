@@ -141,31 +141,6 @@ def run(params) {
                     }
                 }
 
-                // --- Deploy (mechanism copied from pipeline-build-validation.groovy,
-                //     proven against mlm52_personal.tfvars) ---
-                stage('Build containers') {
-                    if (params.container_project && params.mi_project && params.must_deploy) {
-                        def SCRIPT_DIR = "${WORKSPACE}/susemanager-ci/jenkins_pipelines/scripts/edit_bci_project"
-                        sh """
-                        set -e
-                        python3 -m venv ${WORKSPACE}/venv || true
-                        if [ ! -x ${WORKSPACE}/venv/bin/python3 ]; then
-                            echo "venv creation incomplete/failed (missing bin/python3) - likely no working ensurepip bundled with this image's python3-venv package. Recreating without pip and bootstrapping it manually."
-                            rm -rf ${WORKSPACE}/venv
-                            python3 -m venv --without-pip ${WORKSPACE}/venv
-                            curl -sS https://bootstrap.pypa.io/get-pip.py | ${WORKSPACE}/venv/bin/python3
-                        fi
-                    """
-                        sh "${WORKSPACE}/venv/bin/pip install -r ${SCRIPT_DIR}/requirements.txt"
-                        sh(script: "${WORKSPACE}/venv/bin/python ${SCRIPT_DIR}/edit.py --container-project ${params.container_project} --mi-project ${params.mi_project}", returnStdout: true)
-                        def custom_project_path = "registry.suse.de/${params.container_project.toLowerCase().replaceAll(':', '/')}/containerfile"
-                        server_container_registry = custom_project_path
-                        proxy_container_registry = custom_project_path
-                    } else {
-                        Utils.markStageSkippedForConditional(STAGE_NAME)
-                    }
-                }
-
                 stage('Deploy') {
 
                     if (params.must_deploy) {
@@ -284,13 +259,16 @@ def run(params) {
                     }
                 }
 
-                stage('Product changes') {
-                    if (showProductChanges) {
-                        // Comparison between the previous and the current git revision of the spacewalk (or uyuni)
-                        // repository pushed in IBS (or OBS), run on the controller.
-                        sh script: "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/testsuite.log --runstep cucumber --cucumber-cmd 'cd /root/spacewalk/; git --no-pager log --pretty=format:\"%h %<(16,trunc)%cn  %s  %d\" ${previous_commit}..${product_commit}'", returnStatus: true
-                    } else {
-                        Utils.markStageSkippedForConditional(STAGE_NAME)
+                // Reference jobs never show product changes: leave the stage out instead of showing it skipped.
+                if (!isReference) {
+                    stage('Product changes') {
+                        if (showProductChanges) {
+                            // Comparison between the previous and the current git revision of the spacewalk (or uyuni)
+                            // repository pushed in IBS (or OBS), run on the controller.
+                            sh script: "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/testsuite.log --runstep cucumber --cucumber-cmd 'cd /root/spacewalk/; git --no-pager log --pretty=format:\"%h %<(16,trunc)%cn  %s  %d\" ${previous_commit}..${product_commit}'", returnStatus: true
+                        } else {
+                            Utils.markStageSkippedForConditional(STAGE_NAME)
+                        }
                     }
                 }
 
