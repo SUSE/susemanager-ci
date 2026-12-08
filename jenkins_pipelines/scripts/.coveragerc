@@ -2,7 +2,11 @@
 # `source` makes coverage list the files that no test imports, with 0%: a new script without tests shows.
 [run]
 branch = True
+# Some tests run a script as a subprocess (test_bv_prepare.py runs bv_prepare.py like the job does): without this, coverage
+# does not see those lines. It writes one data file per process: `coverage combine` before the report.
+patch = subprocess
 source = .
+# With `*/` in front: after the subprocess data is combined, a plain `tests/*` no longer matches the test files
 omit =
-    tests/*
-    test_environment_cleaner/*
+    */tests/*
+    */test_environment_cleaner/*

@@ -100,7 +100,7 @@ class TestFetchIssue(unittest.TestCase):
         self.assertEqual(result, payload)
         request = op.call_args.args[0]
         self.assertEqual(request.full_url,
-                         "https://j.example/rest/api/2/issue/MSQA-1?fields=summary,status,description")
+                         "https://j.example/rest/api/2/issue/MSQA-1?fields=summary,status,description,duedate")
         self.assertEqual(request.get_header("Authorization"), "Bearer tok")
         self.assertEqual(request.get_header("Accept"), "application/json")
         self.assertEqual(op.call_args.kwargs, {"timeout": 30})
@@ -141,8 +141,11 @@ class TestParseTicketMore(unittest.TestCase):
 
     def test_full_result(self):
         t = h.parse_ticket(issue("MSQA-5", "Linux Manager 5.2 MU", "SUSE:Maintenance:7 NOT READY", "In QA"))
+        # no heading in the description: nothing is a server/proxy row, so the MI is shared with the other release
         self.assertEqual(t, {"key": "MSQA-5", "summary": "Linux Manager 5.2 MU", "status": "In QA",
-                             "release": "5.2", "mi_ids": ["7"], "not_ready": 1})
+                             "release": "5.2", "mi_ids": ["7"], "not_ready": 1, "slfo_prs": [], "packages_prs": [],
+                             "due_date": None, "not_ready_rows": ["SUSE:Maintenance:7 NOT READY"],
+                             "not_ready_server_rows": [], "shared_mi_ids": ["7"]})
 
     def test_override_wins_over_summary(self):
         t = h.parse_ticket(issue("MSQA-5", "Linux Manager 5.2 MU", ""), "5.1")
@@ -224,9 +227,15 @@ class TestRunGenerator(unittest.TestCase):
 class TestPlanMore(unittest.TestCase):
 
     def test_two_52_tickets_are_accumulated(self):
-        a = {"release": "5.2", "mi_ids": ["1", "2"]}
-        b = {"release": "5.2", "mi_ids": ["2", "3"]}
+        # client tools (shared MIs) of 5.2 tickets are tested on the 5.1 hub too
+        a = {"release": "5.2", "mi_ids": ["1", "2"], "shared_mi_ids": ["1", "2"]}
+        b = {"release": "5.2", "mi_ids": ["2", "3"], "shared_mi_ids": ["2", "3"]}
         self.assertEqual(h.plan_releases([a, b]), {"5.1": ["1", "2", "3"], "5.2": ["1", "2", "3"]})
+
+    def test_the_server_mu_of_two_52_tickets_stays_in_52(self):
+        a = {"release": "5.2", "mi_ids": ["1", "2"], "shared_mi_ids": []}
+        b = {"release": "5.2", "mi_ids": ["2", "3"], "shared_mi_ids": []}
+        self.assertEqual(h.plan_releases([a, b]), {"5.2": ["1", "2", "3"]})
 
     def test_ticket_without_mis_gives_empty_lists(self):
         self.assertEqual(h.plan_releases([{"release": "5.1", "mi_ids": []}]), {"5.1": []})
@@ -385,7 +394,8 @@ class TestLoadPlan(unittest.TestCase):
             with mock.patch.object(h, "fetch_issue", return_value=issue("MSQA-2", "weird", "SUSE:Maintenance:6")) as f:
                 plan, tickets = h.load_plan(self.args("--jira", "MSQA-2=5.1"))
         f.assert_called_once_with("MSQA-2", "https://other", "alt")
-        self.assertEqual(plan, {"5.1": ["6"]})
+        # a description without headings has only shared MIs (client tools): 5.2 gets them too
+        self.assertEqual(plan, {"5.1": ["6"], "5.2": ["6"]})
         self.assertEqual(tickets[0]["release"], "5.1")
 
     def test_primary_token_preferred(self):
@@ -519,7 +529,8 @@ class TestMain(unittest.TestCase):
         self.assertIn(f"  containers: {h.REGISTRY_HINT['5.1']}\n", out)
         self.assertEqual(out.count("containers:"), 1)
         self.assertIn("MSQA-1  Linux Manager 5.1  [Open]  release 5.1\n  MIs: 11 12\n", out)
-        self.assertEqual([c[0] for c in self.calls], ["51-sles", "51-micro"])
+        # the client tools MIs are shared: the 5.2 hub gets them as well
+        self.assertEqual([c[0] for c in self.calls], ["51-sles", "51-micro", "52-sles", "52-micro"])
 
     def test_proxy_pr_from_applied(self):
         self.sles["slmicro61_minion"] = {"slfo_pr_5_x": "url"}
@@ -564,6 +575,54 @@ class TestMain(unittest.TestCase):
                              capture_output=True, text=True, timeout=60)
         self.assertEqual(res.returncode, 1)
         self.assertIn("--releases must be a list", res.stderr)
+
+
+class TestTicketPullRequestsAndDueDate(unittest.TestCase):
+    """What parse_ticket reads for bv-prepare: the SLFO pull requests, the ones of the server/proxy Packages, the due date."""
+
+    SLFO = "SLFO:Products:MultiLinuxManagerTools"
+
+    def parse(self, description, **fields):
+        data = issue("MSQA-9", "Linux Manager 5.2", description)
+        data["fields"].update(fields)
+        return h.parse_ticket(data)
+
+    def test_a_pull_request_in_two_rows_is_listed_once_in_the_order_of_the_description(self):
+        t = self.parse(f"|a|{self.SLFO}:PullRequest:20|\n|b|{self.SLFO}:PullRequest:10| |{self.SLFO}:PullRequest:20|")
+        self.assertEqual(t["slfo_prs"], ["20", "10"])
+
+    def test_the_packages_pull_requests_are_the_ones_of_a_packages_repository_only(self):
+        t = self.parse(f"|a|{self.SLFO}:Packages:PullRequest:70|\n|b|{self.SLFO}:Packages:PullRequest:70|\n"
+                       f"|c|{self.SLFO}:PullRequest:80|")
+        self.assertEqual(t["slfo_prs"], ["70", "80"])
+        self.assertEqual(t["packages_prs"], ["70"])
+
+    def test_a_totest_repository_has_no_pull_request_but_the_rest_of_its_row_counts(self):
+        t = self.parse(f"|a|released|{self.SLFO}:SL-Micro-6:ToTest| |{self.SLFO}:PullRequest:55|")
+        self.assertEqual(t["slfo_prs"], ["55"])
+
+    def test_the_due_date_of_jira_wins_over_the_one_in_the_description(self):
+        t = self.parse("Due date: 2026-12-25", duedate="2026-12-24")
+        self.assertEqual(t["due_date"], "2026-12-24")
+
+    def test_the_due_date_is_read_from_the_description_without_the_field(self):
+        self.assertEqual(self.parse("Release.\nDue date: 2026-12-25\n")["due_date"], "2026-12-25")
+        self.assertEqual(self.parse("Release.\nDue date: 2026-12-25\n", duedate=None)["due_date"], "2026-12-25")
+
+    def test_no_due_date_at_all(self):
+        self.assertIsNone(self.parse("nothing")["due_date"])
+
+    def test_a_ticket_without_description_has_nothing_to_release(self):
+        t = h.parse_ticket({"key": "MSQA-9", "fields": {"summary": "Linux Manager 5.2", "description": None,
+                                                         "status": {"name": "Open"}}})
+        self.assertEqual((t["mi_ids"], t["slfo_prs"], t["not_ready_rows"]), ([], [], []))
+
+
+class TestPlanWithPullRequestsOnly(unittest.TestCase):
+
+    def test_a_pull_request_of_a_ticket_without_the_packages_key_reaches_both_releases(self):
+        ticket = {"release": "5.2", "mi_ids": [], "slfo_prs": ["9"]}
+        self.assertEqual(h.plan_releases([ticket]), {"5.1": [], "5.2": []})
 
 
 if __name__ == "__main__":
