@@ -133,5 +133,21 @@ class TestCli(unittest.TestCase):
             self.assertEqual(json.load(f)["zeta_minion"], {"9": "changed"})
 
 
+class TestConflicts(unittest.TestCase):
+    """merge_with_conflicts says which shared keys differ between the sles and the micro run."""
+
+    def test_the_differing_keys_are_returned_sorted_and_the_micro_one_is_kept(self):
+        sles = {"b_minion": {"1": "sles"}, "a_minion": {"1": "sles"}, "same": {"1": "x"}}
+        micro = {"b_minion": {"1": "micro"}, "a_minion": {"1": "micro"}, "same": {"1": "x"}}
+        with self.assertLogs(level="WARNING"):
+            merged, conflicts = m.merge_with_conflicts(sles, micro)
+        self.assertEqual(conflicts, ["a_minion", "b_minion"])
+        self.assertEqual(merged["a_minion"], {"1": "micro"})
+
+    def test_no_conflict_when_the_runs_agree_or_have_different_keys(self):
+        _, conflicts = m.merge_with_conflicts({"a": {"1": "x"}}, {"a": {"1": "x"}, "b": {"2": "y"}})
+        self.assertEqual(conflicts, [])
+
+
 if __name__ == "__main__":
     unittest.main()

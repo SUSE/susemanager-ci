@@ -10,13 +10,15 @@ The tests use the real `requests`, `beautifulsoup4` and `python-hcl2` of the `re
 
 **Every script needs tests.** The jobs measure the coverage (lines and branches) and `check_coverage.py` fails when a file has
 less than 90 %, or when a `.py` file is in the scripts and no test imports it. Both `.coveragerc` files say what is measured.
+A test may run a script as a subprocess (`test_bv_prepare.py` runs `bv_prepare.py` like the job does): `patch = subprocess` in
+`scripts/.coveragerc` measures it too, which is why the jobs run `coverage combine` before the report.
 
 ## Run them
 
 ```
 cd jenkins_pipelines/scripts
 pip install -r edit_bci_project/requirements.txt -r tf_vars_generator/requirements.txt requests coverage
-coverage run -m unittest discover -s tests -t . && coverage report -m          # the tests of scripts/tests
+coverage run -m unittest discover -s tests -t . && coverage combine && coverage report -m   # the tests of scripts/tests
 
 cd test_environment_cleaner
 pip install -r requirements.txt
@@ -44,6 +46,10 @@ EOF
 pip install -r $S/tf_vars_generator/requirements.txt mutmut pytest
 mutmut run && mutmut results            # mutmut show <name> shows a survivor
 ```
+
+Two limits: the tests of `maintenance_json_generator.py` import it as `json_generator.maintenance_json_generator`, so the copy keeps the
+`json_generator/` folder and `source_paths` is `json_generator/maintenance_json_generator.py`; and a script that its tests only run as a
+subprocess (`bv_prepare.py`) cannot be mutated: mutmut finds no test that imports it (its coverage is measured instead).
 
 For another script copy it and its tests the same way (and `tests/testdata` with `also_copy = ["tests/"]` if the tests read it).
 The tests find the script through `sys.path`: the copy at the root is the one that is imported, so the mutants are what runs.

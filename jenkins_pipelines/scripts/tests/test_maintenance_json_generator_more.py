@@ -140,7 +140,7 @@ class ParseCliTest(_Base):
         args, _ = self.parse('-v', '52-sles')
         self.assertEqual(vars(args), {
             'version': '52-sles', 'mi_ids': None, 'file': None,
-            'embargo_check': False, 'slfo_pull_requests': [],
+            'embargo_check': False, 'slfo_pull_requests': [], 'no_mi_discovery': False,
         })
 
     def test_mi_ids_without_value_is_an_empty_list(self):

@@ -3,6 +3,7 @@
 Observed: exit status (0 green, 10 blocked, 1 broken), the Repository set files and gate.json.
 """
 import fnmatch
+import gzip
 import json
 import os
 import subprocess
@@ -42,6 +43,8 @@ class FakeServer(ThreadingHTTPServer):
         self.rpms = rpms or {}  # repo path fragment -> [(package name, build time as epoch seconds)]
         self.hits = {}
         self.zst = False  # serve primary.xml.zst (the body is plain XML, the test's fake zstd command is cat)
+        self.href = None  # the file that repomd.xml names as the primary metadata (a .gz one is served compressed)
+        self.errors = {}  # path fragment -> HTTP status to answer instead (0: close the connection without an answer)
         self.lock = threading.Lock()
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
@@ -66,7 +69,17 @@ class FakeServer(ThreadingHTTPServer):
                 if ticket is None:
                     return self.reply(404)
                 return self.reply(200, json.dumps(ticket).encode())
+            for fragment, code in srv.errors.items():
+                if fragment in path:
+                    if code == 0:
+                        return self.connection.close()
+                    return self.reply(code)
             for fragment, packages in srv.rpms.items():
+                if fragment in path and srv.href and path.endswith("/repodata/repomd.xml"):
+                    return self.reply(200, REPOMD.replace("primary.xml", srv.href).encode())
+                if fragment in path and srv.href and path.endswith("/repodata/" + srv.href):
+                    body = primary_xml(packages).encode()
+                    return self.reply(200, gzip.compress(body) if srv.href.endswith(".gz") else body)
                 if fragment in path and path.endswith("/repodata/repomd.xml"):
                     return self.reply(200, (REPOMD.replace("primary.xml", "primary.xml.zst") if srv.zst else REPOMD).encode())
                 if fragment in path and path.endswith("/repodata/primary.xml.zst"):
@@ -119,9 +132,9 @@ class BvPrepareCase(unittest.TestCase):
         for release in ("5.1", "5.2"):
             (self.expected_dir / f"{release}.json").write_text('{"packages": {}}')
 
-    def run_job(self, server, *args, jira_url=None, path=None):
+    def run_job(self, server, *args, jira_url=None, path=None, ibs_url=None):
         env = {**os.environ, "JIRA_URL": jira_url or server.url, "JIRA_API_TOKEN": "t",
-              "IBS_URL_PREFIX": f"{server.url}/ibs/SUSE:"}
+              "IBS_URL_PREFIX": f"{ibs_url or server.url}/ibs/SUSE:"}
         if path is not None:
             env["PATH"] = path
         default = [] if "--expected-dir" in args else ["--expected-dir", str(self.expected_dir)]
@@ -322,6 +335,65 @@ class TestPackageGate(BvPrepareCase):
         result = self.zstd_run(with_command=False)
         self.assertEqual(result.returncode, EXIT_BROKEN, result.stdout + result.stderr)
         self.assertIn("zstd", self.gate()["error"])
+
+    def metadata_run(self, href=None, errors=None, zst=False, zstd=None):
+        """A run whose package metadata is served as `href`, or answered with `errors` (see FakeServer); `zst` serves the
+        .zst file, `zstd` is the script of a fake zstd command."""
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED,
+                            rpms={EL9: [("venv-salt-minion", epoch("2026-12-01"))]})
+        server.href, server.errors, server.zst = href, errors or {}, zst
+        bin_dir = Path(self.tmp.name) / "bin"
+        bin_dir.mkdir()
+        if zstd:
+            (bin_dir / "zstd").write_text(zstd)
+            (bin_dir / "zstd").chmod(0o755)
+        return self.run_job(server, "--jira", "MSQA-1061", "--releases", "5.1",
+                            *self.expected({"venv-salt-minion": {"only": ["rhel9_minion"]}}),
+                            path=f"{bin_dir}:{os.environ['PATH']}")
+
+    def test_gz_primary_metadata_is_decoded(self):
+        result = self.metadata_run(href="primary.xml.gz")
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+
+    def test_an_unknown_metadata_format_is_broken_and_names_the_file(self):
+        result = self.metadata_run(href="primary.sqlite")
+        self.assertEqual(result.returncode, EXIT_BROKEN, result.stdout + result.stderr)
+        self.assertIn("unsupported primary metadata format repodata/primary.sqlite in http://127.0.0.1:", self.gate()["error"])
+
+    def test_metadata_that_ibs_does_not_have_leaves_the_package_missing(self):
+        result = self.metadata_run(errors={"/repodata/primary.xml": 404})
+        self.assertEqual(result.returncode, EXIT_BLOCKED, result.stdout + result.stderr)
+        self.assertEqual(self.gate()["missing_packages"], {"5.1": {"rhel9_minion": ["venv-salt-minion"]}})
+
+    def test_an_ibs_error_is_broken_and_says_the_status_and_the_url(self):
+        result = self.metadata_run(errors={"/repodata/primary.xml": 500})
+        self.assertEqual(result.returncode, EXIT_BROKEN, result.stdout + result.stderr)
+        self.assertRegex(self.gate()["error"], r"IBS answered HTTP 500 for http://127\.0\.0\.1:\d+/.*primary\.xml")
+
+    def test_an_ibs_that_cannot_be_reached_is_broken_and_asks_for_a_rerun(self):
+        # Port 1: a program without privileges cannot bind it, so nothing listens there and the connection is refused at once.
+        # (A free port found by binding and closing a socket can be taken by another process before the job uses it, and a port
+        # that is bound but does not listen makes the connection hang instead of being refused.)
+        port = 1
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], PUBLISHED)
+        result = self.run_job(server, "--jira", "MSQA-1061", "--releases", "5.1", ibs_url=f"http://127.0.0.1:{port}")
+        self.assertEqual(result.returncode, EXIT_BROKEN, result.stdout + result.stderr)
+        self.assertIn("repository checks never completed", self.gate()["error"])
+        self.assertIn("Re-run once IBS is reachable", self.gate()["error"])
+        self.assertFalse((self.out / "hub-5.1-custom_repositories.json").exists())  # no half-written repository set
+
+    def test_a_zstd_that_cannot_decode_is_broken_and_says_what_it_printed(self):
+        result = self.metadata_run(zst=True, zstd="#!/bin/sh\necho 'not a zstd file' >&2\nexit 1\n")
+        self.assertEqual(result.returncode, EXIT_BROKEN, result.stdout + result.stderr)
+        self.assertIn("zstd could not decode the metadata", self.gate()["error"])
+        self.assertIn("not a zstd file", self.gate()["error"])
+
+    def test_help_prints_the_usage_and_is_not_a_broken_run(self):
+        server = self.serve([], [])
+        result = self.run_job(server, "--help")
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+        self.assertIn("usage:", result.stdout)
+        self.assertFalse((self.out / "gate.json").exists())
 
     def test_package_name_must_match_exactly(self):
         result = self.gate_run({EL9: [("venv-salt-minion-lang", epoch("2026-12-01"))]},

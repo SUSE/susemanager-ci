@@ -52,6 +52,8 @@ jobs:
         # Each file of the scripts needs 90 % of its lines and branches covered, and a script that no test imports fails
         run: |
           cd jenkins_pipelines/scripts
+          # One data file per process (the tests of bv_prepare.py run it as a subprocess): combine them first
+          coverage combine
           coverage report --skip-empty
           coverage json -q -o coverage.json
           python3.11 ../../.github/workflows/scripts-tests/check_coverage.py coverage.json --root . \
