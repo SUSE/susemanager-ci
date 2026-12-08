@@ -827,6 +827,18 @@ class TestContentScopes(unittest.TestCase):
         self.assertIn("sles15sp5_minion", everything)
 
 
+class TestContentValidation(unittest.TestCase):
+    def test_duplicate_release_and_bad_value_are_refused(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import bv_prepare
+        for content, text in (("5.1=server 5.1=client_tools", "more than once"), ("5.1=server,client_tools", "bad --content value"),
+                              ("5.1=all", "bad --content value")):
+            args = type("A", (), {"jira": [], "recency_days": "21", "content": content})
+            with self.assertRaises(SystemExit) as caught:
+                bv_prepare.validate(args)
+            self.assertIn(text, str(caught.exception.code))
+
+
 class TestFamilies(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(SCRIPT.parent))

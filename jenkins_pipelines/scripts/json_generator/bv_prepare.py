@@ -227,6 +227,10 @@ def validate(args) -> None:
     if not re.fullmatch(r"[0-9]{1,4}", args.recency_days) or not 1 <= int(args.recency_days) <= MAX_RECENCY_DAYS:
         raise SystemExit(f"bad recency_days {args.recency_days!r}: expected a whole number of days, 1 to {MAX_RECENCY_DAYS}")
     args.recency_days = int(args.recency_days)
+    given = [a.partition("=")[0] for a in args.content.split()]
+    twice = next((r for r in given if given.count(r) > 1), None)
+    if twice:  # per_release() would keep both values and the first one would win silently
+        raise SystemExit(f"bad --content: {twice} given more than once, use {twice}=server+client_tools for both")
     bad = [c for c in (a.partition("=")[2] for a in args.content.split()) if c not in CONTENT_SCOPES]
     if bad:
         raise SystemExit(f"bad --content value {bad[0]!r}: expected REL=server|client_tools|server+client_tools")
