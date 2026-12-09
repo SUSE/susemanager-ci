@@ -44,7 +44,7 @@ EXIT_GREEN, EXIT_BLOCKED, EXIT_BROKEN = 0, 10, 1
 DIGITS = {"5.1": "51", "5.2": "52"}
 TOKEN_RE = re.compile(r"^[A-Z][A-Z0-9]+-\d+(=5\.[12])?$")
 MAX_RECENCY_DAYS = 365
-PER_RELEASE = ("due_dates", "missing", "merge_warnings", "missing_packages", "stale_packages", "not_ready_rows")
+PER_RELEASE = ("mis", "checks", "due_dates", "missing", "merge_warnings", "missing_packages", "stale_packages", "not_ready_rows")
 
 
 def build_repository_set(release: str, mi_ids: list[str], slfo_prs: list[str]) -> tuple[dict, list[str]]:
@@ -180,8 +180,8 @@ CONTENT_SCOPES = {"server": {"server", "proxy"}, "client_tools": {"client"}, "se
 
 
 def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache: dict,
-                 scopes: set[str] | None = None) -> tuple[dict, dict]:
-    """(missing, stale) per target that receives a custom repository. Required packages must be on every such
+                 scopes: set[str] | None = None) -> tuple[dict, dict, dict]:
+    """(missing, stale, checks) per target that receives a custom repository; checks = {target: {package: ok|missing|stale}}. Required packages must be on every such
     target they apply to; watched ones only when some repository of the set ships them.
     scopes: only targets of these scopes are checked (server-only content must not need client tools)."""
     builds: dict[str, dict] = {}
@@ -199,6 +199,7 @@ def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache
     shipped = {name for found in builds.values() for name in found}
     missing: dict[str, list[str]] = {}
     stale: dict[str, list[dict]] = {}
+    checks: dict[str, dict[str, str]] = {}
     for package, spec in expected.get("packages", {}).items():
         if spec.get("tier", "required") == "watched" and package not in shipped and spec.get("deb", package) not in shipped:
             continue
@@ -208,11 +209,15 @@ def package_gate(repository_set: dict, expected: dict, cutoff: int | None, cache
             name = spec["deb"] if is_deb(target) and "deb" in spec else package
             if name not in found:
                 missing.setdefault(target, []).append(package)
+                checks.setdefault(target, {})[package] = "missing"
             elif cutoff and found[name] and found[name] < cutoff:  # deb targets have no build time: never stale
                 stale.setdefault(target, []).append({
                     "package": package,
                     "build_time": datetime.fromtimestamp(found[name], timezone.utc).strftime("%Y-%m-%d")})
-    return missing, stale
+                checks.setdefault(target, {})[package] = "stale"
+            else:
+                checks.setdefault(target, {})[package] = "ok"
+    return missing, stale, checks
 
 
 def load_expected(directory: Path, release: str) -> dict | None:
@@ -253,7 +258,7 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
     gate = {
         "status": "green", "recency_days": args.recency_days, "due_dates": {},
         "tickets": [{k: t[k] for k in ("key", "release", "mi_ids", "slfo_prs", "not_ready")} for t in tickets],
-        "missing": {}, "merge_warnings": {}, "missing_packages": {}, "stale_packages": {}, "warnings": [],
+        "missing": {}, "merge_warnings": {}, "missing_packages": {}, "stale_packages": {}, "checks": {}, "warnings": [],
         "blockers": [], "not_ready_rows": {release: [] for release in plan},
     }
     cache: dict = {}
@@ -269,11 +274,14 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
             if not blocks:
                 continue
             if any(entry in row for entry in non_blocking):
-                gate["warnings"].append(f"NOT READY (non-blocking): {row}")
+                gate["warnings"].append(f"NOT READY (non-blocking): {plain_row(row)}")
                 continue
             for release in blocks:
                 if row not in gate["not_ready_rows"][release]:
                     gate["not_ready_rows"][release].append(row)
+    gate["mis"] = {release: [{"mi": mi, "ticket": next(t["key"] for t in tickets if mi in t["mi_ids"] or mi in t.get("shared_mi_ids", [])),
+                              "shared": not any(t["release"] == release and mi in t["mi_ids"] for t in tickets)} for mi in mis]
+                   for release, mis in plan.items()}
     for release, mis in plan.items():
         slfo = slfo_plan[release]
         try:
@@ -285,7 +293,7 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
             gone = re.search(r"SLFO PullRequest id (\d+) was not found", str(e.code))
             gate["blockers"].append(f"{release}: the ticket(s) look released, SLFO PullRequest {gone.group(1) if gone else '?'} "
                                     "is gone from IBS (its repositories are deleted once released)")
-            for section in ("missing", "merge_warnings", "missing_packages", "stale_packages"):
+            for section in ("missing", "merge_warnings", "missing_packages", "stale_packages", "checks"):
                 gate[section][release] = [] if section in ("missing", "merge_warnings") else {}
             gate["due_dates"][release] = None
             continue
@@ -310,8 +318,8 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
         expected = expected_by_release[release]
         if expected is None:
             gate["blockers"].append(f"{release}: no expected-package file {Path(args.expected_dir) / (release + '.json')}, packages cannot be checked")
-        gate["missing_packages"][release], gate["stale_packages"][release] = (
-            package_gate(repository_set, expected, cutoff, cache, content_scopes.get(release)) if expected else ({}, {}))
+        gate["missing_packages"][release], gate["stale_packages"][release], gate["checks"][release] = (
+            package_gate(repository_set, expected, cutoff, cache, content_scopes.get(release)) if expected else ({}, {}, {}))
         unchecked = unchecked_targets(release, repository_set)
         if unchecked:
             gate["warnings"].append(f"{release}: no custom repository for {', '.join(unchecked)}, packages not checked there")
@@ -359,49 +367,143 @@ def plain_row(row: str) -> str:
 
 def render_cards(gate: dict, e) -> str:
     """Three checks at a glance. A blocker (e.g. no expected-package file) stops the package check: those cards read NOT CHECKED."""
-    def card(title: str, problems: list[str], stopped: bool = False) -> str:
+    def card(title: str, problems: list[str], stopped: bool = False, info: list[str] = ()) -> str:
         label = "BLOCK" if problems else "NOT CHECKED" if stopped else "PASS"
-        rows = "".join(f"<li>{e(p)}</li>" for p in problems or (gate["blockers"] if stopped else [])) or "<li>nothing to report</li>"
-        return f"<div><h3>{label} · {title}</h3><ul>{rows}</ul></div>"
+        rows = "".join(f"<li>{e(p)}</li>" for p in [*(problems or (gate["blockers"] if stopped else [])), *info]) or "<li>nothing to report</li>"
+        return f"<div class='chk {label.split()[0].lower()}'><h3>{label} · {title}</h3><ul>{rows}</ul></div>"
     stopped = bool(gate["blockers"])
-    return (card("Repository", [f"MI {mi} ({rel}) has no repository" for rel, mis in gate["missing"].items() for mi in mis]
+    return "<div class='checks'>" + (card("Repository", [f"MI {mi} ({rel}) has no repository" for rel, mis in gate["missing"].items() for mi in mis]
                  + [f"{rel}: {conflict_text(k)}" for rel, ks in gate["merge_warnings"].items() for k in ks]
-                 + [b for b in gate["blockers"] if "look released" in b])
+                 + [b for b in gate["blockers"] if "look released" in b],
+                 info=[f"{rel}: MI {m['mi']} from {m['ticket']}" + (" (shared with the other release)" if m["shared"] else "")
+                       for rel, mis in gate.get("mis", {}).items() for m in mis])
             + card("Package list", [f"{rel}: {target} missing {', '.join(pkgs)}" for rel, per in gate["missing_packages"].items()
                                     for target, pkgs in per.items()], stopped)
             + card("Date", [f"{rel}: {target} {i['package']} built {i['build_time']}" for rel, per in gate["stale_packages"].items()
-                            for target, items in per.items() for i in items], stopped))
+                            for target, items in per.items() for i in items], stopped)) + "</div>"
+
+
+REPORT_CSS = """
+body{font:14px/1.45 system-ui,sans-serif;color:#1d2733;margin:0;background:#f5f7fa}
+.wrap{padding:8px 10px}h1{font-size:22px;margin:0 0 20px;display:flex;gap:12px;align-items:center}h2{font-size:16px;margin:0 0 8px}h3{font-size:14px;margin:0 0 4px}
+.status{color:#fff;background:#c62828;padding:0 14px;border-radius:8px;text-transform:uppercase}.status.green{background:#2e7d32}
+table{border-collapse:collapse}td,th{padding:4px 8px;border-bottom:1px solid #dde3ea;text-align:left}th{font-size:12px;color:#667;text-transform:uppercase}
+.card{background:#fff;border:1px solid #dde3ea;border-radius:8px;padding:14px 16px;margin:8px 0}
+.red{border-left:6px solid #c62828}.org{border-left:6px solid #e65100}.blue{border-left:6px solid #1565c0}.grn{border-left:6px solid #2e7d32}
+.tiles{display:flex;gap:8px}.tile{flex:1;background:#fff;border:1px solid #dde3ea;border-radius:8px;padding:12px 16px}.tile b{display:block;font-size:24px}
+.pill{margin-right:4px;display:inline-block;padding:1px 9px;border-radius:10px;font-size:12px;font-weight:600}.p-red{background:#fdecea;color:#c62828}.p-org{background:#fff3e0;color:#e65100}.p-grn{background:#e8f5e9;color:#2e7d32}
+.checks{display:flex;gap:8px;margin:8px 0}.chk{flex:1;background:#fff;border:1px solid #dde3ea;border-radius:8px;padding:8px 14px;border-top:4px solid #2e7d32}
+.chk.block{border-top-color:#c62828}.chk.not{border-top-color:#9aa5b1}.chk ul{margin:4px 0;padding-left:18px}
+.hint{color:#667;font-size:12px}.chip{display:inline-block;padding:1px 8px;margin:2px;border-radius:10px;background:#eceff3;font-size:12px}
+.scroll{overflow-x:auto;max-width:100%}.scroll table{width:100%}
+th.rot{height:150px;white-space:nowrap;padding:2px;vertical-align:bottom}th.rot div{writing-mode:vertical-rl;transform:rotate(180deg);margin:0 auto;font-size:11px;font-weight:600}
+.cell{text-align:center;min-width:22px}.c-ok{background:#c8e6c9;color:#2e7d32}.c-missing{background:#ffcdd2;color:#c62828;font-weight:700}.c-stale{background:#ffe0b2;color:#e65100;font-weight:700}.c-na{background:#f1f3f5}
+td.stick,th.stick{position:sticky;left:0;background:#fff;z-index:1;white-space:nowrap}
+"""
+CELL = {"ok": ("c-ok", "✓"), "missing": ("c-missing", "✗"), "stale": ("c-stale", "⏱")}
+UNCHECKED_RE = re.compile(r"^(\S+): no custom repository for (.*), packages not checked there$")
+
+
+def release_window(gate: dict, release: str) -> str | None:
+    """First day a package build still counts (due date minus recency_days)."""
+    due = gate["due_dates"].get(release)
+    return str(date.fromisoformat(due) - timedelta(days=int(gate["recency_days"]))) if due else None
+
+
+def not_ready_cells(row: str) -> tuple[str, str, str | None]:
+    """(product, component, filter URL or None) of a NOT READY Jira row."""
+    cells = [c.strip() for c in re.sub(r"\{color[^}]*\}", "", row).strip().strip("|").split("|")]
+    url = re.search(r"\[(https?://[^\]|\s]+)\]", row)
+    return cells[0], cells[1] if len(cells) > 1 else "", url.group(1) if url else None
 
 
 def render_report(gate: dict, sets: dict) -> str:
     """Self-contained HTML page of gate.json and the Repository sets. Every value is escaped (Jira text is untrusted)."""
     e = lambda v: html.escape(str(v))  # noqa: E731
-    out = [f"<html><head><meta charset='utf-8'><title>bv-prepare</title></head><body><h1>bv-prepare: {e(gate['status'])}</h1>"]
+    title = "Build Validation Pre-Flight Report"
+    out = [f"<html><head><meta charset='utf-8'><title>{title}</title><style>{REPORT_CSS}</style></head><body><div class='wrap'>"
+           f"<h1>{title} <span class='status {'green' if gate['status'] == 'green' else ''}'>{e(gate['status'])}</span></h1>"]
     if "error" in gate:
         out.append(f"<pre>{e(gate['error'])}</pre>")
-    else:
-        out.append(render_cards(gate, e))
-        due_text = ", ".join(f"{r}: {d or 'not available'}" for r, d in gate["due_dates"].items())
-        out.append(f"<p>Due dates: {e(due_text)}, recency: {e(gate['recency_days'])} days</p><h2>Tickets</h2><table border=1>"
-                   "<tr><th>Ticket</th><th>Release</th><th>MIs</th><th>PR projects</th></tr>")
-        out += [f"<tr><td>{e(t['key'])}</td><td>{e(t['release'])}</td><td>{e(', '.join(t['mi_ids']))}</td>"
-                f"<td>{e(', '.join(t['slfo_prs']))}</td></tr>" for t in gate["tickets"]]
-        out.append("</table>")
-        for release in gate["due_dates"]:
-            repository_set = sets.get(release, {})
-            out.append(f"<h2>{e(release)}</h2><h3>Gate</h3><ul>")
-            for label, per_target in (("missing", gate["missing_packages"][release]), ("stale", gate["stale_packages"][release])):
-                out += [f"<li>{label} on {e(target)}: {e(json.dumps(items))}</li>" for target, items in per_target.items()]
-            out += [f"<li>blocker: {e(b)}</li>" for b in gate["blockers"] if b.startswith(release)]
-            out += [f"<li>MI without repository: {e(mi)}</li>" for mi in gate["missing"][release]]
-            out += [f"<li>merge warning: {e(conflict_text(k))}</li>" for k in gate["merge_warnings"][release]]
-            out.append("</ul><h3>Repository set</h3><table border=1><tr><th>Target</th><th>Key</th><th>URL</th></tr>")
-            out += [f"<tr><td>{e(target)}</td><td>{e(key)}</td><td>{e(url)}</td></tr>"
-                    for target, repos in sorted(repository_set.items()) for key, url in sorted(repos.items())]
-            out.append("</table>")
-        out.append("<h2>Not ready</h2><ul>" + "".join(f"<li>{e(plain_row(r))}</li>" for r in dict.fromkeys(r for rows in gate["not_ready_rows"].values() for r in rows)) + "</ul>")
-        out.append("<h2>Warnings</h2><ul>" + "".join(f"<li>{e(w)}</li>" for w in gate["warnings"]) + "</ul>")
-    return "".join(out) + "</body></html>"
+        return "".join(out) + "</div></body></html>"
+    releases = list(gate["due_dates"])
+    rows = []  # (type, css, release, what html, how to unblock) per blocking problem
+    for release in releases:
+        window = release_window(gate, release)
+        for target, items in gate["stale_packages"][release].items():
+            for i in items:
+                rows.append(("TOO OLD", release, f"<b>{e(i['package'])}</b> on {e(target)}<br><span class='hint'>built {e(i['build_time'])}"
+                             + (f", window starts {e(window)}" if window else "") + "</span>",
+                             "Add a newer MI or rebuild the package, or raise <code>recency_days</code> for this campaign."))
+        for target, pkgs in gate["missing_packages"][release].items():
+            for package in pkgs:
+                rows.append(("MISSING", release, f"<b>{e(package)}</b> on {e(target)}",
+                             f"Add the MI that ships it to the Jira ticket, or fix <code>expected_packages/{e(release)}.json</code>."))
+        rows += [("NO REPOSITORY", release, f"MI {e(mi)}", "Check that the MI is published on IBS and belongs to this release.") for mi in gate["missing"][release]]
+        rows += [("MERGE", release, e(conflict_text(k)), "The sles and micro runs gave different URLs for this key: fix the MI or the merge input.")
+                 for k in gate["merge_warnings"][release]]
+        rows += [("BLOCKER", release, e(b), "Fix what the message names, then run the job again.") for b in gate["blockers"] if b.startswith(f"{release}:")]
+    not_ready = [(release, row) for release in releases for row in gate["not_ready_rows"][release]]
+    unchecked = {m.group(1): m.group(2).split(", ") for m in (UNCHECKED_RE.match(w) for w in gate["warnings"]) if m}
+    other_warnings = [w for w in gate["warnings"] if not UNCHECKED_RE.match(w)]
+    all_checks = [v for per in gate.get("checks", {}).values() for row in per.values() for v in row.values()]
+    tiles = [(len(rows), "blocks", "#c62828"), (len(not_ready), "not ready", "#c62828"), (len(gate["warnings"]), "warnings", "#e65100"),
+             (all_checks.count("ok"), "packages ok", "#2e7d32"), (len(all_checks) - all_checks.count("ok"), "packages bad", "#c62828")]
+    out.append("<div class='tiles'>" + "".join(f"<div class='tile' style='border-top:4px solid {c}'><b style='color:{c}'>{n}</b>{label}</div>" for n, label, c in tiles) + "</div>")
+    out.append(render_cards(gate, e))
+    due_text = ", ".join(f"{r}: {d or 'not available'}" for r, d in gate["due_dates"].items())
+    out.append(f"<div class='card blue'><h2>Tickets</h2><p class='hint'>Due dates: {e(due_text)}, recency: {e(gate['recency_days'])} days</p><table>"
+               "<tr><th>Ticket</th><th>Release</th><th>MIs</th><th>PR projects</th></tr>")
+    out += [f"<tr><td>{e(t['key'])}</td><td>{e(t['release'])}</td><td>{e(', '.join(t['mi_ids']) or '-')}</td>"
+            f"<td>{e(', '.join(t['slfo_prs']) or '-')}</td></tr>" for t in gate["tickets"]]
+    out.append("</table></div>")
+    if rows:
+        out.append(f"<div class='card red'><h2>Blocks ({len(rows)})</h2><table style='width:100%'><tr><th>Type</th><th>Release</th><th>What</th><th>How to unblock</th></tr>"
+                   + "".join(f"<tr><td><span class='pill p-red'>{t}</span></td><td>{e(r)}</td><td>{what}</td><td>{how}</td></tr>" for t, r, what, how in rows) + "</table></div>")
+    if not_ready:
+        trs = ""
+        for release, row in not_ready:
+            product, part, url = not_ready_cells(row)
+            link = f"<br><a href='{e(url)}'>check the build</a>" if url else ""
+            trs += (f"<tr><td><span class='pill p-red'>NOT READY</span></td><td>{e(release)}</td><td><b>{e(product)}</b> · {e(part)}{link}</td>"
+                    f"<td>Wait until the Jira row is READY, or list it under <code>non_blocking</code> in <code>expected_packages/{e(release)}.json</code> if it does not matter.</td></tr>")
+        out.append(f"<div class='card red'><h2>Not ready ({len(not_ready)})</h2><table style='width:100%'><tr><th>Type</th><th>Release</th><th>What</th><th>How to unblock</th></tr>{trs}</table></div>")
+    if gate["warnings"]:
+        out.append(f"<div class='card org'><h2>Warnings ({len(gate['warnings'])})</h2>"
+                   + "".join(f"<details><summary>{e(w[:110])}{'…' if len(w) > 110 else ''}</summary><p>{e(w)}</p></details>" for w in other_warnings)
+                   + "".join(f"<details><summary>{e(r)}: packages not checked on {len(ts)} client minions (no custom repository)</summary>"
+                             + "".join(f"<span class='chip'>{e(t)}</span>" for t in ts) + "</details>" for r, ts in unchecked.items()) + "</div>")
+    for release in releases:
+        checks = gate.get("checks", {}).get(release, {})
+        bad = sum(v != "ok" for row in checks.values() for v in row.values())
+        good = sum(v == "ok" for row in checks.values() for v in row.values())
+        wrong = bool(bad or gate["missing"][release] or gate["merge_warnings"][release] or any(b.startswith(f"{release}:") for b in gate["blockers"]))
+        repository_set = sets.get(release, {})
+        out.append(f"<div class='card {'red' if wrong else 'grn'}' id='rel-{e(release)}'><h2>{e(release)} · MIs and packages "
+                   + (f"<span class='pill p-red'>{bad} not ok</span>" if bad else "<span class='pill p-grn'>all found</span>") + f" <span class='hint'>{good} ✓</span></h2>")
+        mis = gate.get("mis", {}).get(release, [])
+        if mis:
+            out.append("<p><b>MIs:</b> " + "".join(
+                f"<span class='pill p-grn'>{e(m['mi'])}</span> <span class='hint'>{e(m['ticket'])}" + (" · shared with the other release" if m["shared"] else "")
+                + f" · {sum(k == m['mi'] or k.startswith(m['mi'] + '_') for repos in repository_set.values() for k in repos)} repositories</span> &nbsp; " for m in mis) + "</p>")
+        else:
+            out.append("<p><b>MIs:</b> none, this release has no MI of its own (client tools and PRs only)</p>")
+        out.append(f"<details><summary><b>Repository set</b> ({sum(len(r) for r in repository_set.values())} repositories)</summary><table><tr><th>Target</th><th>Key</th><th>URL</th></tr>")
+        out += [f"<tr><td>{e(target)}</td><td>{e(key)}</td><td>{e(url)}</td></tr>"
+                for target, repos in sorted(repository_set.items()) for key, url in sorted(repos.items())]
+        out.append("</table></details>")
+        if checks:
+            packages = sorted({p for row in checks.values() for p in row})
+            out.append("<p class='hint'>✓ found · ⏱ found but too old · ✗ missing · empty: not expected on this target</p><div class='scroll'><table><tr><th class='stick'>target</th>"
+                       + "".join(f"<th class='rot'><div>{e(p)}</div></th>" for p in packages) + "</tr>")
+            for target in sorted(checks):
+                out.append(f"<tr><td class='stick'>{e(target)}</td>" + "".join(
+                    (lambda c: f"<td class='cell {c[0]}'>{c[1]}</td>")(CELL.get(checks[target].get(p), ("c-na", ""))) for p in packages) + "</tr>")
+            out.append("</table></div>")
+        else:
+            out.append("<p class='hint'>Packages were not checked for this release.</p>")
+        out.append("</div>")
+    return "".join(out) + "</div></body></html>"
 
 
 class Parser(argparse.ArgumentParser):
