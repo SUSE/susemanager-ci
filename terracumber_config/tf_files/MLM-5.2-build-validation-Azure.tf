@@ -81,10 +81,14 @@ variable "INFRA_NAME_PREFIX" {
   default = "mlm-bv-azure-"
 }
 
-// Private address of the Azure mirror deployed by azure_infra.tf (see the description of the last manager-build-validation-Azure-infra build), empty for no mirror
+// Private address of the Azure mirror deployed by azure_infra.tf (see the description of the last manager-build-validation-Azure-infra build).
+// Required: without it BYOS repositories fall back to dist.suse.de/ibs, unreachable from Azure
 variable "MIRROR" {
   type = string
-  default = ""
+  validation {
+    condition     = var.MIRROR != ""
+    error_message = "MIRROR is required: dist.suse.de is not reachable from Azure."
+  }
 }
 
 variable "NAME_PREFIX" {
@@ -168,7 +172,7 @@ module "base" {
   cc_username        = var.SCC_USER
   cc_password        = var.SCC_PASSWORD
   name_prefix        = var.NAME_PREFIX
-  mirror             = var.MIRROR != "" ? var.MIRROR : null
+  mirror             = var.MIRROR
   testsuite          = true
   use_avahi          = false
   // The sumaform default ~/.ssh/id_ed25519.pub does not exist on Jenkins agents: hosts get the controller key per module

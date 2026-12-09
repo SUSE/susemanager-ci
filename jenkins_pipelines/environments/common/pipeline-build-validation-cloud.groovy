@@ -110,6 +110,10 @@ def run(params) {
 
                 if (params.must_deploy) {
                     stage("Deploy ${cloud == 'azure' ? 'Azure' : 'AWS'} with MU") {
+                        // Azure: BYOS repositories would otherwise fall back to dist.suse.de/ibs, unreachable from Azure
+                        if (cloud == 'azure' && !mirror_hostname) {
+                            error("mirror_hostname is required for Azure deployments")
+                        }
                         // Generate custom_repositories.json file in the workspace from the value passed by parameter
                         if (params.custom_repositories?.trim()) {
                             writeFile file: 'custom_repositories.json', text: params.custom_repositories, encoding: "UTF-8"
