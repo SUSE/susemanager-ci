@@ -271,8 +271,8 @@ class TestTwoTicketsRouting(BvPrepareCase):
             part = json.loads((self.out / f"gate-{release}.json").read_text())
             self.assertEqual(list(part["due_dates"]), [release])
             self.assertEqual(part["status"], "green")
-            self.assertIn(f"<h2>{release}</h2>", (self.out / f"report-{release}.html").read_text())
-        self.assertNotIn("<h2>5.2</h2>", (self.out / "report-5.1.html").read_text())
+            self.assertIn(f"id='rel-{release}'", (self.out / f"report-{release}.html").read_text())
+        self.assertNotIn("id='rel-5.2'", (self.out / "report-5.1.html").read_text())
 
     def test_a_blocked_version_does_not_block_the_other_one_in_its_own_gate(self):
         (self.expected_dir / "5.1.json").write_text('{"packages": {"nope": {}}}')
@@ -553,6 +553,21 @@ class TestReport(BvPrepareCase):
         self.assertIn("broken", self.report())
 
 
+class TestReleaseSection(unittest.TestCase):
+    def test_mi_badges_count_repositories_and_no_mi_is_said(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import bv_prepare
+        gate = {"status": "green", "due_dates": {"5.1": None, "5.2": None}, "recency_days": "21", "tickets": [], "blockers": [], "warnings": [],
+                "missing": {"5.1": [], "5.2": []}, "merge_warnings": {"5.1": [], "5.2": []}, "missing_packages": {"5.1": {}, "5.2": {}},
+                "stale_packages": {"5.1": {}, "5.2": {}}, "not_ready_rows": {"5.1": [], "5.2": []},
+                "mis": {"5.1": [{"mi": "48325", "ticket": "MSQA-1064", "shared": False}], "5.2": []}}
+        sets = {"5.1": {"server": {"48325": "http://x/a", "48325_1": "http://x/b", "other": "http://x/c"}}}
+        page = bv_prepare.render_report(gate, sets)
+        self.assertIn("<span class='pill p-grn'>48325</span> <span class='hint'>MSQA-1064 · 2 repositories</span>", page)
+        self.assertIn("this release has no MI of its own", page)
+        self.assertIn("<b>Repository set</b> (3 repositories)", page)
+
+
 class TestGateCards(unittest.TestCase):
     def gate(self, **over):
         gate = {"status": "green", "due_dates": {"5.1": "2026-12-10"}, "recency_days": "21", "tickets": [], "missing": {"5.1": []},
@@ -601,9 +616,10 @@ class TestGateCards(unittest.TestCase):
                                     missing_packages={"5.1": {}, "5.2": {}}, stale_packages={"5.1": {}, "5.2": {}},
                                     missing={"5.1": [], "5.2": []}, merge_warnings={"5.1": [], "5.2": []}))
         self.assertIn("5.1: 2026-12-10, 5.2: not available", page)
-        self.assertNotIn("{", page)
+        self.assertNotIn("#de350b", page)
         self.assertNotIn("&#x27;", page)
-        self.assertIn("SL Micro 6.2 | vm and bare metal images | NOT READY", page)
+        self.assertIn("<b>SL Micro 6.2</b> · vm and bare metal images", page)
+        self.assertIn("NOT READY</span>", page)
 
 
 class TestCanStart(TestGateCards):
@@ -811,6 +827,45 @@ class TestCheckedTargets(unittest.TestCase):
         unchecked = bv_prepare.unchecked_targets("5.1", repository_set)
         self.assertIn("rhel8_minion", unchecked)
         self.assertNotIn("rhel9_minion", unchecked)
+
+
+class TestContentScopes(unittest.TestCase):
+    def test_server_content_skips_client_targets(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import bv_prepare
+        url = "http://127.0.0.1:1/none/"
+        repository_set = {"server": {"1": url}, "sles15sp5_minion": {"1": url}}
+        cache = {(url, False, ("x86_64", "noarch")): {}}
+        expected = {"packages": {"mgrctl": {"scope": "server"}, "spacewalk-client-tools": {}}}
+        missing = bv_prepare.package_gate(repository_set, expected, None, cache, bv_prepare.CONTENT_SCOPES["server"])[0]
+        self.assertEqual(missing, {"server": ["mgrctl"]})
+        everything = bv_prepare.package_gate(repository_set, expected, None, cache)[0]
+        self.assertIn("sles15sp5_minion", everything)
+
+
+class TestContentValidation(unittest.TestCase):
+    def test_duplicate_release_and_bad_value_are_refused(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import bv_prepare
+        for content, text in (("5.1=server 5.1=client_tools", "more than once"), ("5.1=server,client_tools", "bad --content value"),
+                              ("5.1=all", "bad --content value")):
+            args = type("A", (), {"jira": [], "recency_days": "21", "content": content})
+            with self.assertRaises(SystemExit) as caught:
+                bv_prepare.validate(args)
+            self.assertIn(text, str(caught.exception.code))
+
+
+class TestBoldSections(unittest.TestCase):
+    def test_mi_under_a_bold_server_line_is_not_shared(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import hub_release_repositories as hub
+        description = ("h2. *List of maintenance requests*\n*5.1 Server/proxy/RBS: Product & Dependencies*\n"
+                       "NOTES: rebuild from https://build.suse.de/project/show/SUSE:Maintenance:48325\n----\n"
+                       "*CLIENT TOOLS SUBMITTED ONLY WITH 5.2 UPDATES*\nSUSE:Maintenance:50000:1\n")
+        ticket = hub.parse_ticket({"key": "MSQA-1", "fields": {"summary": "5.1 release", "description": description}}, "5.1")
+        self.assertEqual(ticket["mi_ids"], ["48325", "50000"])
+        self.assertEqual(ticket["shared_mi_ids"], ["50000"])
+        self.assertEqual(hub.plan_releases([ticket]), {"5.1": ["48325", "50000"], "5.2": ["50000"]})
 
 
 class TestFamilies(unittest.TestCase):

@@ -127,13 +127,17 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
     server_level, server_rows, shared_mis = None, [], []  # server_level: depth of the open server/proxy heading
     for row in description.splitlines():
         heading = re.match(r"h(\d)\.", row)
-        if heading:  # a deeper heading stays inside the section, a same or higher one ends it (as drop_ignored_section)
-            level = int(heading.group(1))
+        # some tickets mark their sections with a bold line ("*5.1 Server/proxy/RBS: ...*") under one hN. heading:
+        # it counts as a heading below every hN., and its row is still read for MIs
+        bold = re.fullmatch(r"\*[^*].*\*", row.strip())
+        if heading or bold:  # a deeper heading stays inside the section, a same or higher one ends it (as drop_ignored_section)
+            level = int(heading.group(1)) if heading else 7
             if server_level is not None and level <= server_level:
                 server_level = None
             if server_level is None and SERVER_HEADING_RE.search(row.lower()):
                 server_level = level
-            continue
+            if heading:
+                continue
         if server_level is not None and "NOT READY" in row:
             server_rows.append(row.strip())
         if server_level is None:

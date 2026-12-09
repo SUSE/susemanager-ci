@@ -28,8 +28,10 @@ Jenkins job `bv-prepare` (file `jenkins_pipelines/environments/build-validation/
 | `jira_tickets` | One or two tickets, `KEY[=REL]`, e.g. `MSQA-1061 MSQA-1062` |
 | `releases` | `5.1`, `5.2` or `5.1,5.2`. Empty = every version the tickets give a plan for |
 | `proxy_pr_from` | `REL=MINION_KEY`, space separated: copy the SL Micro PR of that minion to the transactional proxy (the `--proxy-pr-from` step of `hub_release_repositories.py`). Default `5.1=slmicro61_minion 5.2=slmicro62_minion`; empty = none. A warning names a minion without PR |
+| `content` | What each version ships, `REL=CONTENT` space separated: `server`, `client_tools` or `server+client_tools` (e.g. `5.1=server 5.2=server+client_tools`). The package gate checks only the targets of that content (`server` = server and proxy). Empty = all targets |
 | `recency_days` | Days a package build may be older than the Jira due date (default 21) |
-| `susemanager_ci_ref` | Branch or tag of `SUSE/susemanager-ci` to run (default `master`). The repository is fixed: the code runs with the Jira token, so a fork cannot be chosen |
+| `susemanager_ci_gitrepo` | susemanager-ci repository to run (default `https://github.com/SUSE/susemanager-ci.git`). Only `SUSE` or `maximenoel8` is accepted: the code runs with the Jira token, so other forks are refused |
+| `susemanager_ci_ref` | Branch or tag of that repository to run (default `master`) |
 
 The job passes the tickets as one quoted value (`--jira="$BV_JIRA_TICKETS"`), so text typed in the form is data, never an option. Every token must look like `KEY` or `KEY=5.1|5.2`. A bad value, an empty value, more than two tickets or an unknown option gives a `broken` `gate.json` and `report.html` and exit 1.
 
@@ -48,7 +50,7 @@ python3 bv_prepare.py --jira MSQA-1061 MSQA-1062 --releases 5.2 --outdir /tmp/bv
 | `gate-<rel>.json`, `report-<rel>.html` | Gate and report of one version (a blocked version does not hide the other one) |
 | `gate.json`, `report.html` | Both versions together |
 
-`gate.json` and `gate-<rel>.json`: `status` (`green`, `blocked`, `broken`), `can_start` (true only when green), `reasons` (plain sentences, one per problem, empty when green; this is the field to read for "can BV start, and if not, why"), `blockers`, `missing` (MIs without a repository), `missing_packages` and `stale_packages` per target, `merge_warnings`, `not_ready_rows`, `warnings`, `tickets`, `due_dates`. The HTML report opens with three cards: Repository, Package list, Date. A blocker turns Package list and Date into NOT CHECKED.
+`gate.json` and `gate-<rel>.json`: `status` (`green`, `blocked`, `broken`), `can_start` (true only when green), `reasons` (plain sentences, one per problem, empty when green; this is the field to read for "can BV start, and if not, why"), `blockers`, `missing` (MIs without a repository), `missing_packages` and `stale_packages` per target, `merge_warnings`, `not_ready_rows`, `warnings`, `tickets`, `due_dates`, `mis` (per version: each MI with its ticket and whether it is shared with the other version) and `checks` (per version, per target, every expected package as `ok`, `missing` or `stale`). The HTML report (Build Validation Pre-Flight Report) shows, in this order: count tiles, three cards (Repository, Package list, Date; a blocker turns Package list and Date into NOT CHECKED), Tickets, Blocks, Not ready, Warnings, then one section per version with its MIs, a folded Repository set and the target × package matrix (green found, orange too old, red missing). A version section is red when anything in it is wrong.
 
 ## Gate rules
 
