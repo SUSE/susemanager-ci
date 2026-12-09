@@ -18,6 +18,7 @@ node('sumaform-cucumber') {
             string(name: 'azure_location', defaultValue: 'germanywestcentral', description: 'Azure region where to deploy the environment, the one of the shared infrastructure'),
             string(name: 'resource_group_name', defaultValue: 'suma-ci-resources', description: 'Existing Azure resource group of the shared infrastructure, where the environment is deployed too'),
             string(name: 'infra_name_prefix', defaultValue: 'mlm-bv-azure-', description: 'Name prefix of the shared Azure infrastructure (virtual network, bastion) deployed by manager-build-validation-Azure-infra'),
+            string(name: 'mirror_hostname', defaultValue: '', description: 'Private address of the Azure mirror (see the description of the last manager-build-validation-Azure-infra build), leave empty for no mirror'),
             string(name: 'key_file', defaultValue: '/home/jenkins/.ssh/testing-suma.pem', description: 'Path to the SSH private key to access the instances in Azure: its public key is installed on them'),
         ])
     ])

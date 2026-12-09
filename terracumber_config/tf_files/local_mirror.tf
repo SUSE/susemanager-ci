@@ -83,6 +83,12 @@ variable "SSH_KEY" {
   default = "./salt/controller/id_ed25519.pub"
 }
 
+// Name prefix of the local mirror VM on suma-05: every cloud infra pipeline has its own
+variable "NAME_PREFIX" {
+  type = string
+  default = "mirror-mu-aws-"
+}
+
 terraform {
   required_version = ">= 1.6.0"
   required_providers {
@@ -105,9 +111,9 @@ locals {
 module "base" {
   source       = "./modules/base"
   ssh_key_path = var.SSH_KEY
-  cc_username  = var.SCC_USER
-  cc_password  = var.SCC_PASSWORD
-  name_prefix  = "mirror-mu-aws-"
+  cc_username = var.SCC_USER
+  cc_password = var.SCC_PASSWORD
+  name_prefix = var.NAME_PREFIX
   images = [
   "opensuse160o"]
 

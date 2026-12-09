@@ -62,6 +62,7 @@ def run(params) {
                             "RESOURCE_GROUP_NAME = \"${params.resource_group_name}\"\n" +
                             "NAME_PREFIX = \"${NAME_PREFIX}-\"\n" +
                             "INFRA_NAME_PREFIX = \"${params.infra_name_prefix}\"\n" +
+                            "MIRROR = \"${params.mirror_hostname?.trim() ?: ''}\"\n" +
                             "KEY_FILE = \"${params.key_file}\"\n" +
                             "PUBLIC_KEY_FILE = \"${public_key_file}\"\n"
                     // Keep only the selected minions of the deployment tfvars

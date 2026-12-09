@@ -13,6 +13,12 @@ variable "INFRA_NAME_PREFIX" {
   default = "mlm-bv-azure-"
 }
 
+// Private address of the Azure mirror deployed by azure_infra.tf (see the description of the last manager-build-validation-Azure-infra build), empty for no mirror
+variable "MIRROR" {
+  type = string
+  default = ""
+}
+
 variable "NAME_PREFIX" {
   type = string
 }
@@ -71,6 +77,7 @@ module "base" {
   cc_username        = var.SCC_USER
   cc_password        = var.SCC_PASSWORD
   name_prefix        = var.NAME_PREFIX
+  mirror             = var.MIRROR != "" ? var.MIRROR : null
   testsuite          = true
   use_avahi          = false
   // The sumaform default ~/.ssh/id_ed25519.pub does not exist on Jenkins agents: hosts get the controller key per module
@@ -98,7 +105,7 @@ module "server" {
   main_disk_size       = 100
   repository_disk_size = 1000
   database_disk_size   = 0
-  // Azure has only BYOS SMLM images: the server is not registered to SCC and sumaform takes its product repositories from "mirror" (default dist.suse.de, SUSE network only), so provisioning may fail until an Azure mirror exists
+  // Azure has only BYOS SMLM images: the server is not registered to SCC and takes its product repositories from the Azure mirror (MIRROR)
   product_version      = "5.2-released"
 
   auto_accept                    = false
