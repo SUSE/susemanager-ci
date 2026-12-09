@@ -1,0 +1,39 @@
+#!/usr/bin/env groovy
+
+// 5.1 reference environment: deployed with the build validation mechanism (tfvars), core + reference
+// run sets, then only the hub setup and peripheral registration (functional_scopes). No secondary tests.
+node('sumaform-cucumber') {
+    properties([
+        buildDiscarder(logRotator(numToKeepStr: '5', artifactNumToKeepStr: '3')),
+        disableConcurrentBuilds(),
+        pipelineTriggers([cron('H 3 * * *')]),
+        parameters([
+            string(name: 'cucumber_gitrepo', defaultValue: 'https://github.com/SUSE/spacewalk.git', description: 'Testsuite Git Repository'),
+            string(name: 'cucumber_ref', defaultValue: 'Manager-5.1', description: 'Testsuite Git reference (branch, tag...)'),
+            string(name: 'deployment_tfvars', defaultValue: 'susemanager-ci/terracumber_config/tf_files/tfvars/reference' +
+                    '/mlm51_reference.tfvars', description: 'Path to the tfvars file describing the environment'),
+            string(name: 'sumaform_gitrepo', defaultValue: 'https://github.com/uyuni-project/sumaform.git', description: 'Sumaform Git Repository'),
+            string(name: 'sumaform_ref', defaultValue: 'master', description: 'Sumaform Git reference (branch, tag...)'),
+            string(name: 'terracumber_gitrepo', defaultValue: 'https://github.com/uyuni-project/terracumber.git', description: 'Terracumber Git Repository'),
+            string(name: 'terracumber_ref', defaultValue: 'master', description: 'Terracumber Git ref (branch, tag...)'),
+            string(name: 'product_version', defaultValue: '5.1-nightly', description: 'Server product version'),
+            string(name: 'minions_to_run', defaultValue: 'sles15sp7_minion,sles15sp7_sshminion,rocky10_minion,ubuntu2404_minion,sles15sp7_buildhost', description: 'Comma separated list of nodes to deploy'),
+            string(name: 'functional_scopes', defaultValue: 'hub_reference', description: 'Comma separated tags selecting the hub scenarios: hub setup and peripheral registration only'),
+            booleanParam(name: 'must_deploy', defaultValue: true, description: 'Deploy'),
+            booleanParam(name: 'must_run_core', defaultValue: true, description: 'Run Core stages (setup, reference reposync, proxy, init clients)'),
+            booleanParam(name: 'must_run_hub', defaultValue: true, description: 'Run the hub stage (peripheral registration)')
+        ])
+    ])
+
+    stage('Checkout pipeline') {
+        checkout scm
+    }
+    def mutableParams = [:] + params
+    mutableParams.container_registry = "registry.suse.de"
+    mutableParams.mode = 'reference'
+    mutableParams.must_run_secondary = false
+    timeout(activity: false, time: 14, unit: 'HOURS') {
+        def pipeline = load 'jenkins_pipelines/environments/common/pipeline-ci.groovy'
+        pipeline.run(mutableParams)
+    }
+}
