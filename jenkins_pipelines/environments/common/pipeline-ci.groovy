@@ -37,11 +37,7 @@ def run(params) {
             if (isReference) {
                 env.exports = "${env.exports} export REFERENCE_ENV=true;"
             }
-            def server_container_registry = params.server_container_registry ?: ''
-            def proxy_container_registry = params.proxy_container_registry ?: ''
-            def server_container_image = params.server_container_image ?: ''
             def product_version = params.product_version ?: ''
-            def base_os = params.base_os ?: ''
             def json_generator_version = params.json_generator_version ?: ''
 
             // Nightly extras ported from pipeline.groovy: product changes, sanity check, flaky-test tagging,
@@ -100,10 +96,13 @@ def run(params) {
                 withCredentials([string(credentialsId: 'sumaform-secrets', variable: 'SECRET_CONTENT')]) { body() }
             }
 
-            env.common_params = "--outputdir ${resultdir} --tf ${params.tf_file} --gitfolder ${resultdir}/sumaform --tf_variables_description_file=${tfVariablesFile} --terraform-bin ${params.bin_path}"
-            if (params.deploy_parallelism) {
-                env.common_params = "${env.common_params} --parallelism ${params.deploy_parallelism}"
-            }
+            // Shared by every job using this pipeline
+            def deployParallelism = 10
+            def tfFile = 'susemanager-ci/terracumber_config/tf_files/templates/build-validation-single-provider.tf'
+            def sumaformBackend = 'libvirt'
+            def terraformBin = '/usr/bin/tofu'
+            def terraformPlugins = '/usr/bin'
+            env.common_params = "--outputdir ${resultdir} --tf ${tfFile} --gitfolder ${resultdir}/sumaform --tf_variables_description_file=${tfVariablesFile} --terraform-bin ${terraformBin} --parallelism ${deployParallelism}"
 
             // Inactivity timeout: kills a cucumber run that has stopped producing output entirely.
             def rawIdleTimeout = params.cucumber_idle_timeout?.toString()?.trim()
@@ -125,7 +124,7 @@ def run(params) {
                 stage('Clone terracumber, susemanager-ci') {
                     if (showProductChanges) {
                         // Rename build using product commit hash; the next build reads it back as previous_commit
-                        currentBuild.description = product_commit ? "[${product_commit}]" : "[${params.tf_file}]"
+                        currentBuild.description = product_commit ? "[${product_commit}]" : "[${tfFile}]"
                     }
                     sh "mkdir -p ${resultdir}"
                     git url: params.terracumber_gitrepo, branch: params.terracumber_ref
@@ -191,15 +190,10 @@ def run(params) {
                             else
                                 s390LocalUser = 'jenkins@jenkins-worker.mgr.suse.de'
                             def commonArgs = " --output \"${outputFile}\""
-                            // Empty means the nightly defaults of the product version: only a user override is injected
-                            if (server_container_registry) {
-                                commonArgs += " --inject SERVER_CONTAINER_REGISTRY=${server_container_registry}"
-                            }
-                            if (proxy_container_registry) {
-                                commonArgs += " --inject PROXY_CONTAINER_REGISTRY=${proxy_container_registry}"
-                            }
-                            if (server_container_image) {
-                                commonArgs += " --inject SERVER_CONTAINER_IMAGE=${server_container_image}"
+                            // Empty means the nightly defaults of the product version: only an override is injected
+                            if (params.container_registry) {
+                                commonArgs += " --inject SERVER_CONTAINER_REGISTRY=${params.container_registry}"
+                                commonArgs += " --inject PROXY_CONTAINER_REGISTRY=${params.container_registry}"
                             }
                             commonArgs += " --inject CUCUMBER_GITREPO=${params.cucumber_gitrepo}"
                             commonArgs += " --inject CUCUMBER_BRANCH=${params.cucumber_ref}"
@@ -209,8 +203,8 @@ def run(params) {
                             if (product_version) {
                                 commonArgs += " --inject PRODUCT_VERSION=${product_version}"
                             }
-                            if (base_os) {
-                                commonArgs += " --inject BASE_OS=${base_os}"
+                            if (params.base_os) {
+                                commonArgs += " --inject BASE_OS=${params.base_os}"
                             }
                             if (fileExists('custom_repositories.json')) {
                                 commonArgs += " --custom-repositories-json ${WORKSPACE}/custom_repositories.json"
@@ -234,15 +228,15 @@ def run(params) {
                             #!/bin/bash
                             set -e -o pipefail
                             ${credInit}
-                            export TERRAFORM=${params.bin_path}
-                            export TERRAFORM_PLUGINS=${params.bin_plugins_path}
+                            export TERRAFORM=${terraformBin}
+                            export TERRAFORM_PLUGINS=${terraformPlugins}
 
                         ./terracumber-cli ${common_params} \
                             --logfile ${resultdirbuild}/sumaform.log --timings-file ${resultdirbuild}/sumaform-timings.jsonl --graph-file ${resultdirbuild}/sumaform-graph.dot.gz \
                             --init \
                             --taint '.*(domain|combustion_disk|cloudinit_disk|ignition_disk|main_disk|data_disk|database_disk|standalone_provisioning|server_extra_nfs_mounts).*' \
                             ${(!params.mode || params.mode == 'BV') ? "--custom-repositories ${WORKSPACE}/custom_repositories.json" : ''} \
-                            --sumaform-backend ${params.sumaform_backend} \
+                            --sumaform-backend ${sumaformBackend} \
                             --skip-variables-check \
                             --tf_configuration_files "${outputFile}" \
                             --runstep provision
@@ -345,7 +339,7 @@ def run(params) {
                                 branches["Parallel - ${family}"] = {
                                     stage("Parallel - ${family}") {
                                         // The offset travels in the rake prefix: the command runs on the controller.
-                                        runRake("${params.rake_namespace ?: 'cucumber'}:secondary_par_${family}", runSecondary,
+                                        runRake("cucumber:secondary_par_${family}", runSecondary,
                                                 "export CAPYBARA_PORT_OFFSET=${portOffset}; ${tags_list}")
                                     }
                                 }
@@ -368,7 +362,7 @@ def run(params) {
             }
             finally {
                 stage('Save TF state') {
-                    safe.run('deploy-report') { sh "test -f ${env.WORKSPACE}/results/sumaform/tools/deploy_report/deploy_report.py && python3 ${env.WORKSPACE}/results/sumaform/tools/deploy_report/deploy_report.py --folder ${env.WORKSPACE}/results/${env.BUILD_NUMBER} --parallelism ${params.deploy_parallelism ?: 10} || true" }
+                    safe.run('deploy-report') { sh "test -f ${env.WORKSPACE}/results/sumaform/tools/deploy_report/deploy_report.py && python3 ${env.WORKSPACE}/results/sumaform/tools/deploy_report/deploy_report.py --folder ${env.WORKSPACE}/results/${env.BUILD_NUMBER} --parallelism ${deployParallelism} || true" }
                     safe.run('save-tfstate') { archiveArtifacts artifacts: "results/sumaform/terraform.tfstate, results/sumaform/.terraform/**/*, results/${env.BUILD_NUMBER}/*-timings.jsonl, results/${env.BUILD_NUMBER}/*-deploy-report.txt, results/${env.BUILD_NUMBER}/*-graph.dot.gz", allowEmptyArchive: true }
                 }
 
