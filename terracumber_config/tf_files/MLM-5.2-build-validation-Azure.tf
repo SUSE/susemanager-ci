@@ -1,67 +1,67 @@
 // Mandatory variables for terracumber
 variable "URL_PREFIX" {
-  type = string
+  type    = string
   default = "https://jenkins.mgr.suse.de/job/manager-5.2-qe-build-validation-Azure/"
 }
 
 // Not really used as this is for --runall parameter, and we run cucumber step by step
 variable "CUCUMBER_COMMAND" {
-  type = string
+  type    = string
   default = "export PRODUCT='SUSE-Manager' && run-testsuite"
 }
 
 variable "CUCUMBER_GITREPO" {
-  type = string
+  type    = string
   default = "https://github.com/SUSE/spacewalk.git"
 }
 
 variable "CUCUMBER_BRANCH" {
-  type = string
+  type    = string
   default = "Manager-5.2"
 }
 
 variable "CUCUMBER_RESULTS" {
-  type = string
+  type    = string
   default = "/root/spacewalk/testsuite"
 }
 
 variable "MAIL_SUBJECT" {
-  type = string
+  type    = string
   default = "Results Manager5.2-Azure-BV $status: $tests scenarios ($failures failed, $errors errors, $skipped skipped, $passed passed)"
 }
 
 variable "MAIL_TEMPLATE" {
-  type = string
+  type    = string
   default = "../mail_templates/mail-template-jenkins.txt"
 }
 
 variable "MAIL_SUBJECT_ENV_FAIL" {
-  type = string
+  type    = string
   default = "Results Manager5.2-Azure-BV: Environment setup failed"
 }
 
 variable "MAIL_TEMPLATE_ENV_FAIL" {
-  type = string
+  type    = string
   default = "../mail_templates/mail-template-jenkins-env-fail.txt"
 }
 
 variable "MAIL_FROM" {
-  type = string
+  type    = string
   default = "galaxy-noise@suse.de"
 }
 
 variable "MAIL_TO" {
-  type = string
+  type    = string
   default = "galaxy-noise@suse.de"
 }
 
 variable "GIT_USER" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
 variable "GIT_PASSWORD" {
-  type = string
+  type    = string
   default = null // Not needed for master, as it is public
 }
 
@@ -77,7 +77,7 @@ variable "RESOURCE_GROUP_NAME" {
 
 // Prefix of the shared infrastructure deployed by azure_infra.tf (manager-build-validation-Azure-infra)
 variable "INFRA_NAME_PREFIX" {
-  type = string
+  type    = string
   default = "mlm-bv-azure-"
 }
 
@@ -96,7 +96,7 @@ variable "NAME_PREFIX" {
 }
 
 variable "KEY_FILE" {
-  type = string
+  type    = string
   default = "/home/jenkins/.ssh/testing-suma.pem"
 }
 
@@ -106,17 +106,17 @@ variable "PUBLIC_KEY_FILE" {
 }
 
 variable "SCC_USER" {
-  type = string
+  type    = string
   default = null
 }
 
 variable "SCC_PASSWORD" {
-  type = string
+  type    = string
   default = null
 }
 
 variable "SLES_REGISTRATION_CODE" {
-  type = string
+  type    = string
   default = null
 }
 
@@ -144,7 +144,7 @@ variable "ENVIRONMENT_CONFIGURATION" {
 
 locals {
   empty_minion_config = { ids = [], hostnames = [], macaddrs = [], private_macs = [], ipaddrs = [] }
-  empty_proxy_config = { hostname = null }
+  empty_proxy_config  = { hostname = null }
 }
 
 // The subscription is taken from ARM_SUBSCRIPTION_ID.
@@ -168,15 +168,15 @@ data "azurerm_public_ip" "bastion" {
 }
 
 module "base" {
-  source             = "./modules/base"
-  cc_username        = var.SCC_USER
-  cc_password        = var.SCC_PASSWORD
-  name_prefix        = var.NAME_PREFIX
-  mirror             = var.MIRROR
-  testsuite          = true
-  use_avahi          = false
+  source      = "./modules/base"
+  cc_username = var.SCC_USER
+  cc_password = var.SCC_PASSWORD
+  name_prefix = var.NAME_PREFIX
+  mirror      = var.MIRROR
+  testsuite   = true
+  use_avahi   = false
   // The sumaform default ~/.ssh/id_ed25519.pub does not exist on Jenkins agents: hosts get the controller key per module
-  ssh_key_path       = null
+  ssh_key_path = null
   provider_settings = {
     location            = var.LOCATION
     resource_group_name = var.RESOURCE_GROUP_NAME
@@ -201,7 +201,7 @@ module "server" {
   repository_disk_size = 1000
   database_disk_size   = 0
   // Azure has only BYOS SMLM images: the server is not registered to SCC and takes its product repositories from the Azure mirror (MIRROR)
-  product_version      = "5.2-released"
+  product_version = "5.2-released"
 
   auto_accept                    = false
   monitored                      = false
@@ -219,7 +219,7 @@ module "server" {
   provision                      = true
   ssh_key_path                   = "./salt/controller/id_ed25519.pub"
 
-  additional_repos               = var.SERVER_ADDITIONAL_REPOS
+  additional_repos = var.SERVER_ADDITIONAL_REPOS
 }
 
 module "proxy_containerized" {
@@ -235,7 +235,7 @@ module "proxy_containerized" {
   use_os_released_updates = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
 
-  additional_repos        = var.PROXY_ADDITIONAL_REPOS
+  additional_repos = var.PROXY_ADDITIONAL_REPOS
 }
 
 module "sles15sp7_minion" {
@@ -304,7 +304,7 @@ output "configuration" {
   value = {
     controller = module.controller.configuration
     server     = module.server.configuration
-    bastion    = {
+    bastion = {
       hostname = lookup(module.base.configuration, "bastion_host", null)
     }
   }

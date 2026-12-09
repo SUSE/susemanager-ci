@@ -85,7 +85,7 @@ variable "SSH_KEY" {
 
 // Name prefix of the local mirror VM on suma-05: every cloud infra pipeline has its own
 variable "NAME_PREFIX" {
-  type = string
+  type    = string
   default = "mirror-mu-aws-"
 }
 
@@ -111,9 +111,9 @@ locals {
 module "base" {
   source       = "./modules/base"
   ssh_key_path = var.SSH_KEY
-  cc_username = var.SCC_USER
-  cc_password = var.SCC_PASSWORD
-  name_prefix = var.NAME_PREFIX
+  cc_username  = var.SCC_USER
+  cc_password  = var.SCC_PASSWORD
+  name_prefix  = var.NAME_PREFIX
   images = [
   "opensuse160o"]
 

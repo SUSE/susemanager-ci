@@ -31,7 +31,7 @@ variable "RESOURCE_GROUP_NAME" {
 
 // Set to false to deploy only the shared infrastructure (virtual network, subnets, bastion), without the mirror
 variable "MIRROR_ENABLED" {
-  type = bool
+  type    = bool
   default = true
 }
 
@@ -68,8 +68,8 @@ module "mirror" {
   disable_cron       = true
   nfs_server         = false
   // Any key will do: without one, the default state has no own state and the mirror "require: sls: default" fail
-  ssh_key_path        = "./salt/controller/id_ed25519.pub"
-  image               = "opensuse160o"
+  ssh_key_path = "./salt/controller/id_ed25519.pub"
+  image        = "opensuse160o"
   // receives the content of the local mirror
   additional_packages = ["rsync"]
 }
