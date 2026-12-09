@@ -10,18 +10,13 @@ node('sumaform-cucumber') {
         parameters([
             string(name: 'cucumber_gitrepo', defaultValue: 'https://github.com/SUSE/spacewalk.git', description: 'Testsuite Git Repository'),
             string(name: 'cucumber_ref', defaultValue: 'Manager-5.2', description: 'Testsuite Git reference (branch, tag...)'),
-            string(name: 'tf_file', defaultValue: 'susemanager-ci/terracumber_config/tf_files/templates/build-validation-single-provider.tf', description: 'Path to the tf file to be used'),
             string(name: 'deployment_tfvars', defaultValue: 'susemanager-ci/terracumber_config/tf_files/tfvars/reference' +
                     '/mlm52_reference.tfvars', description: 'Path to the tfvars file describing the environment'),
             string(name: 'sumaform_gitrepo', defaultValue: 'https://github.com/uyuni-project/sumaform.git', description: 'Sumaform Git Repository'),
             string(name: 'sumaform_ref', defaultValue: 'master', description: 'Sumaform Git reference (branch, tag...)'),
-            string(name: 'deploy_parallelism', defaultValue: '', description: 'Advanced: Define the number of parallel resource operations for the executable binary'),
             string(name: 'terracumber_gitrepo', defaultValue: 'https://github.com/uyuni-project/terracumber.git', description: 'Terracumber Git Repository'),
             string(name: 'terracumber_ref', defaultValue: 'master', description: 'Terracumber Git ref (branch, tag...)'),
             string(name: 'product_version', defaultValue: '5.2-nightly', description: 'Server product version'),
-            string(name: 'server_container_registry', defaultValue: 'registry.suse.de', description: 'Server container registry'),
-            string(name: 'proxy_container_registry', defaultValue: 'registry.suse.de', description: 'Proxy container registry'),
-            string(name: 'server_container_image', defaultValue: '', description: 'Server container image'),
             string(name: 'minions_to_run', defaultValue: 'sles15sp7_minion,sles15sp7_sshminion,rocky10_minion,ubuntu2404_minion,sles15sp7_buildhost', description: 'Comma separated list of nodes to deploy'),
             string(name: 'functional_scopes', defaultValue: 'hub_reference', description: 'Comma separated tags selecting the hub scenarios: hub setup and peripheral registration only'),
             booleanParam(name: 'must_deploy', defaultValue: true, description: 'Deploy'),
@@ -34,11 +29,7 @@ node('sumaform-cucumber') {
         checkout scm
     }
     def mutableParams = [:] + params
-    mutableParams.sumaform_backend = 'libvirt'
-    mutableParams.bin_path = '/usr/bin/tofu'
-    mutableParams.bin_plugins_path = '/usr/bin'
-    mutableParams.rake_namespace = 'cucumber'
-    mutableParams.product_version_display = mutableParams.product_version
+    mutableParams.container_registry = "registry.suse.de"
     mutableParams.mode = 'reference'
     mutableParams.must_run_secondary = false
     timeout(activity: false, time: 14, unit: 'HOURS') {
