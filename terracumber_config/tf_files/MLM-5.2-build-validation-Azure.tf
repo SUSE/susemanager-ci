@@ -1,3 +1,71 @@
+// Mandatory variables for terracumber
+variable "URL_PREFIX" {
+  type = string
+  default = "https://jenkins.mgr.suse.de/job/manager-5.2-qe-build-validation-Azure/"
+}
+
+// Not really used as this is for --runall parameter, and we run cucumber step by step
+variable "CUCUMBER_COMMAND" {
+  type = string
+  default = "export PRODUCT='SUSE-Manager' && run-testsuite"
+}
+
+variable "CUCUMBER_GITREPO" {
+  type = string
+  default = "https://github.com/SUSE/spacewalk.git"
+}
+
+variable "CUCUMBER_BRANCH" {
+  type = string
+  default = "Manager-5.2"
+}
+
+variable "CUCUMBER_RESULTS" {
+  type = string
+  default = "/root/spacewalk/testsuite"
+}
+
+variable "MAIL_SUBJECT" {
+  type = string
+  default = "Results Manager5.2-Azure-BV $status: $tests scenarios ($failures failed, $errors errors, $skipped skipped, $passed passed)"
+}
+
+variable "MAIL_TEMPLATE" {
+  type = string
+  default = "../mail_templates/mail-template-jenkins.txt"
+}
+
+variable "MAIL_SUBJECT_ENV_FAIL" {
+  type = string
+  default = "Results Manager5.2-Azure-BV: Environment setup failed"
+}
+
+variable "MAIL_TEMPLATE_ENV_FAIL" {
+  type = string
+  default = "../mail_templates/mail-template-jenkins-env-fail.txt"
+}
+
+variable "MAIL_FROM" {
+  type = string
+  default = "galaxy-noise@suse.de"
+}
+
+variable "MAIL_TO" {
+  type = string
+  default = "galaxy-noise@suse.de"
+}
+
+variable "GIT_USER" {
+  type = string
+  default = null // Not needed for master, as it is public
+}
+
+variable "GIT_PASSWORD" {
+  type = string
+  default = null // Not needed for master, as it is public
+}
+
+// sumaform specific variables
 variable "LOCATION" {
   type = string
 }
@@ -48,8 +116,25 @@ variable "SLES_REGISTRATION_CODE" {
   default = null
 }
 
+variable "SERVER_ADDITIONAL_REPOS" {
+  type        = map(string)
+  description = "extra server repositories in the form {label = \"url\"}"
+  default     = {}
+}
+
+variable "PROXY_ADDITIONAL_REPOS" {
+  type        = map(string)
+  description = "extra proxy repositories in the form {label = \"url\"}"
+  default     = {}
+}
+
 variable "ENVIRONMENT_CONFIGURATION" {
   description = "Environment declaration"
+}
+
+locals {
+  empty_minion_config = { ids = [], hostnames = [], macaddrs = [], private_macs = [], ipaddrs = [] }
+  empty_proxy_config = { hostname = null }
 }
 
 // The subscription is taken from ARM_SUBSCRIPTION_ID.
@@ -123,6 +208,8 @@ module "server" {
   large_deployment               = false
   provision                      = true
   ssh_key_path                   = "./salt/controller/id_ed25519.pub"
+
+  additional_repos               = var.SERVER_ADDITIONAL_REPOS
 }
 
 module "proxy_containerized" {
@@ -137,6 +224,8 @@ module "proxy_containerized" {
   auto_configure          = false
   use_os_released_updates = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
+
+  additional_repos        = var.PROXY_ADDITIONAL_REPOS
 }
 
 module "sles15sp7_minion" {
@@ -171,10 +260,42 @@ module "sles15sp7_sshminion" {
   }
 }
 
+module "controller" {
+  source             = "./modules/controller"
+  name               = "controller"
+  base_configuration = module.base.configuration
+  provider_settings = {
+    vm_size = "Standard_F4s_v2"
+  }
+
+  swap_file_size            = null
+  no_mirror                 = true
+  is_using_build_image      = false
+  is_using_scc_repositories = false
+  // Cucumber repository configuration for the controller
+  git_username = var.GIT_USER
+  git_password = var.GIT_PASSWORD
+  git_repo     = var.CUCUMBER_GITREPO
+  branch       = var.CUCUMBER_BRANCH
+
+  server_configuration = module.server.configuration
+  proxy_configuration  = length(module.proxy_containerized) > 0 ? module.proxy_containerized[0].configuration : local.empty_proxy_config
+
+  sles15sp7_minion_configuration    = length(module.sles15sp7_minion) > 0 ? module.sles15sp7_minion[0].configuration : local.empty_minion_config
+  sles15sp7_sshminion_configuration = length(module.sles15sp7_sshminion) > 0 ? module.sles15sp7_sshminion[0].configuration : local.empty_minion_config
+}
+
 output "bastion_public_name" {
   value = lookup(module.base.configuration, "bastion_host", null)
 }
 
-output "server_private_name" {
-  value = module.server.configuration.hostname
+output "configuration" {
+  sensitive = true
+  value = {
+    controller = module.controller.configuration
+    server     = module.server.configuration
+    bastion    = {
+      hostname = lookup(module.base.configuration, "bastion_host", null)
+    }
+  }
 }
