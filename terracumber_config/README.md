@@ -19,6 +19,7 @@ terracumber_config/
 │   │   │   ├── mlm52_micro_build_validation_prg.tfvars
 │   │   │   ├── mlm52_sles_build_validation_slc.tfvars
 │   │   │   └── ...
+│   │   ├── ci-tfvars/                 # Per-environment tfvars for nightly CI (mlm51_ci_prg, mlm52_podman_ci_prg, mlmhead_podman_ci_prg, uyuni_master_podman_ci_prg, ...)
 │   │   ├── sle-update-tfvars/         # Per-environment tfvars for SLE update pipelines
 │   │   │   └── ...
 │   │   └── location.tfvars            # Location-specific network/infrastructure values
@@ -56,6 +57,8 @@ Each environment has a dedicated `.tfvars` file under `tfvars/build-validation-t
 ```
 
 For example: `mlm52_micro_build_validation_prg.tfvars`
+
+CI tfvars (`tfvars/ci-tfvars/`) use the same lowercase style, `<product_version>[_<flavour>]_ci_<location>.tfvars` (e.g. `mlm52_podman_ci_prg.tfvars`, `uyuni_master_podman_ci_prg.tfvars`), and the same structure. They are consumed by `jenkins_pipelines/environments/common/pipeline-ci.groovy`.
 
 Each tfvars file defines two top-level variables:
 
