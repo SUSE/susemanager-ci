@@ -19,9 +19,9 @@ New AMIs created with this procedure can then be retrieved by other pipelines th
 
     - Launches a temporary t3.medium instance.
 
-    - Executes system updates via User Data (zypper -n ref && zypper -n dup).
+    - Executes system updates via User Data (zypper -n ref && zypper -n dup), then runs `cloud-init clean` and powers the instance off. If the update fails, the instance stays up and the bake fails after `updates_wait_time`.
 
-    - Creates a new AMI from the updated instance.
+    - Waits for the instance to stop, then creates a new AMI from it (name: `<prefix>-<timestamp>-<build number>`).
 
     - Terminates the temporary instance.
 
@@ -39,7 +39,7 @@ The defaults for each parameter are currently matching the openSUSE Tumbleweed A
 | `ami_name_filter` | String | Prefix to find the latest base AMI if `ami_id` is null. |
 | `new_ami_name_prefix` | String | The name prefix for the newly generated AMI. |
 | `builder_instance_name`| String | Tag applied to the temporary EC2 builder instance. |
-| `updates_wait_time` | Integer| Seconds to wait for updates to finish before creating the image. |
+| `updates_wait_time` | Integer| Maximum seconds to wait for the builder instance to update and power off; the bake fails if it doesn't. |
 | `cleanup_amis` | Boolean| Enables/Disables the deletion of old AMI versions. |
 | `cleanup_name_filter` | String | Prefix used to identify which AMIs are eligible for deletion. |
 | `retain_count` | Integer| Number of most recent AMIs to keep during cleanup. |
