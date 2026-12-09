@@ -116,6 +116,12 @@ variable "SLES_REGISTRATION_CODE" {
   default = null
 }
 
+variable "ARCHITECTURE" {
+  description = "Server and Proxy architecture: x86_64 or arm64"
+  type        = string
+  default     = "x86_64"
+}
+
 variable "SERVER_ADDITIONAL_REPOS" {
   type        = map(string)
   description = "extra server repositories in the form {label = \"url\"}"
@@ -186,7 +192,7 @@ module "server" {
   base_configuration   = module.base.configuration
   mirror_nfs_server    = false
   name                 = var.ENVIRONMENT_CONFIGURATION.server_containerized.name
-  image                = "smlm-server-52-byos"
+  image                = var.ARCHITECTURE == "arm64" ? "smlm-server-52-arm64-byos" : "smlm-server-52-byos"
   main_disk_size       = 100
   repository_disk_size = 1000
   database_disk_size   = 0
@@ -218,7 +224,7 @@ module "proxy_containerized" {
   base_configuration      = module.base.configuration
   server_configuration    = module.server.configuration
   name                    = var.ENVIRONMENT_CONFIGURATION.proxy_containerized.name
-  image                   = "smlm-proxy-52-byos"
+  image                   = var.ARCHITECTURE == "arm64" ? "smlm-proxy-52-arm64-byos" : "smlm-proxy-52-byos"
   provision               = false
   product_version         = "5.2-released"
   auto_configure          = false

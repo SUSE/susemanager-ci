@@ -77,9 +77,10 @@ def run(params) {
                     if (deploy_mirrors) {
                         branches["create_local_mirror"] = {
                             stage("Create local mirror") {
-                                // Testsuite repositories plus the ones of a BYOS server, as Azure only has BYOS SUSE Multi-Linux Manager images
+                                // Testsuite repositories plus the ones of a BYOS server, as Azure only has BYOS SUSE Multi-Linux Manager images, for both architectures
                                 def repositories = sh(script: "cat ${local_mirror_dir}/salt/mirror/etc/minimum_repositories_testsuite.yaml", returnStdout: true)
                                 repositories += "\n" + sh(script: "cat ${local_mirror_dir}/salt/mirror/etc/minimum_repositories_server52_byos.yaml", returnStdout: true)
+                                repositories += "\n" + sh(script: "cat ${local_mirror_dir}/salt/mirror/etc/minimum_repositories_server52_byos_aarch64.yaml", returnStdout: true)
                                 writeFile file: "${local_mirror_dir}/salt/mirror/etc/minima-customize.yaml", text: repositories, encoding: "UTF-8"
                                 // Its own VM on suma-05, not the one of the AWS infra pipeline
                                 writeFile file: "${local_mirror_dir}/terraform.tfvars", text: "NAME_PREFIX = \"mirror-mu-azure-\"\n", encoding: "UTF-8"
