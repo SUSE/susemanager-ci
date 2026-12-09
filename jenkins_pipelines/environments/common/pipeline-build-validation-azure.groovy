@@ -68,7 +68,7 @@ def run(params) {
                     // Keep only the selected minions of the deployment tfvars
                     def scriptArgs = " --output ${azure_dir}/terraform.tfvars"
                     scriptArgs += " --merge-files ${azure_dir}/terraform.tfvars ${params.deployment_tfvars}"
-                    scriptArgs += " --clean --keep-resources ${params.minions_to_run.split(', ').join(' ')}"
+                    scriptArgs += " --clean --keep-resources ${params.minions_to_run.split(/,\s*/).join(' ')}"
                     sh "python3 ${WORKSPACE}/susemanager-ci/jenkins_pipelines/scripts/tf_vars_generator/prepare_tfvars.py ${scriptArgs}"
                     // Every run deploys fresh hosts: virtual machines and data disks are recreated
                     withCreds {
