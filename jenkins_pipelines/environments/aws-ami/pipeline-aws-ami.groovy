@@ -48,10 +48,12 @@ def run(params) {
 
             try {
                 def timestamp = new Date().format("yyyy-MM-dd-HHmm")
-                def new_name = "${params.new_ami_name_prefix}-${timestamp}"
+                def new_name = "${params.new_ami_name_prefix}-${timestamp}-${env.BUILD_NUMBER}"
                 
-                // Launch instance with user data to run updates automatically
-                def user_data = "#!/bin/bash\nzypper -n ref && zypper -n dup --no-recommends\n"
+                // Launch instance with user data to run updates automatically.
+                // The instance powers itself off only if the update succeeded (102 = reboot needed, still a success);
+                // on failure it keeps running and the wait below times out, so no AMI is created.
+                def user_data = "#!/bin/bash\nset -e\nzypper -n ref\nzypper -n dup --no-recommends || [ \$? -eq 102 ]\ncloud-init clean --logs\npoweroff\n"
                 def encoded_user_data = sh(
                     script: "printf '${user_data}' | base64 -w 0", 
                     returnStdout: true
@@ -69,19 +71,24 @@ def run(params) {
                         --output text
                 """, returnStdout: true).trim()
 
-                // Wait for the instance to finish its updates
+                // Wait for the instance to power itself off after the updates (fails the build on timeout)
                 def wait_time = params.updates_wait_time.toInteger()
-                echo "Waiting for updates to complete on ${params.builder_instance_name} - ID: ${builder_instance_id} (Sleeping ${wait_time} seconds)..."
-                sleep wait_time
+                echo "Waiting up to ${wait_time} seconds for ${params.builder_instance_name} - ID: ${builder_instance_id} to update and stop..."
+                sh """
+                    deadline=\$(( \$(date +%s) + ${wait_time} ))
+                    until [ "\$(${awscli} ec2 describe-instances --region ${params.aws_region} --instance-ids ${builder_instance_id} --query 'Reservations[0].Instances[0].State.Name' --output text)" = stopped ]; do
+                        [ \$(date +%s) -lt \$deadline ] || { echo "Builder did not power off within ${wait_time}s (update failed?)"; exit 1; }
+                        sleep 30
+                    done
+                """
 
-                // Create the new AMI
+                // Create the new AMI from the stopped instance (no retries: a retried call that already succeeded fails as Duplicate)
                 echo "Creating new AMI: ${new_name}"
                 def new_ami_id = sh(script: """
-                    ${awscli} ec2 create-image \
+                    AWS_MAX_ATTEMPTS=1 ${awscli} ec2 create-image \
                         --region ${params.aws_region} \
                         --instance-id ${builder_instance_id} \
                         --name "${new_name}" \
-                        --no-reboot \
                         --query 'ImageId' \
                         --output text
                 """, returnStdout: true).trim()

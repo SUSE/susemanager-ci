@@ -10,7 +10,7 @@ node('sumaform-cucumber') {
             string(name: 'ami_name_filter', defaultValue: 'openSUSE-Tumbleweed', description: 'Filter AMIs by this name - disabled if an AMI ID is provided'),
             string(name: 'new_ami_name_prefix', defaultValue: 'openSUSE-Tumbleweed', description: 'Prefix for the name of the newly baked AMI'),
             string(name: 'builder_instance_name', defaultValue: 'tumbleweed-ami-baker', description: 'Name given to the temporary EC2 instance used to bake images'),
-            string(name: 'updates_wait_time', defaultValue: '900', description: 'Seconds to wait for updates to be applied before baking a new AMI (15 mins default)'),
+            string(name: 'updates_wait_time', defaultValue: '3600', description: 'Maximum seconds to wait for the builder to update and power off before failing (1 hour default)'),
             booleanParam(name: 'cleanup_amis', defaultValue: true, description: 'Cleanup old AMIs'),
             string(name: 'cleanup_name_filter', defaultValue: 'openSUSE-Tumbleweed', description: 'Filter AMIs to cleanup by this name'),
             string(name: 'retain_count', defaultValue: '2', description: 'Enter the number of previous AMIs to keep')
