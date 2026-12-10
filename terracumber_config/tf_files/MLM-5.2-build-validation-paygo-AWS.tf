@@ -252,7 +252,6 @@ module "server" {
   disable_download_tokens        = false
   large_deployment               = false
   provision                      = true
-  install_salt_bundle            = false
   ssh_key_path                   = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     instance_type = var.ARCHITECTURE == "x86_64" ? "m6a.2xlarge" : "m6g.2xlarge"
@@ -294,7 +293,6 @@ module "sles12sp5_paygo_minion" {
   server_configuration    = module.server.configuration
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
 }
 
@@ -311,7 +309,6 @@ module "sles15sp5_paygo_minion" {
   server_configuration    = module.server.configuration
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
 }
 
@@ -328,7 +325,6 @@ module "sles15sp6_paygo_minion" {
   server_configuration    = module.server.configuration
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
 }
 
@@ -345,7 +341,6 @@ module "sles160_paygo_minion" {
   server_configuration    = module.server.configuration
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
 }
 
@@ -362,7 +357,6 @@ module "sles15sp7_paygo_minion" {
   server_configuration    = module.server.configuration
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
 }
 
@@ -379,7 +373,6 @@ module "slesforsap15sp5_paygo_minion" {
   server_configuration    = module.server.configuration
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
 }
 
@@ -394,7 +387,6 @@ module "sles12sp5_minion" {
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     instance_type = "t3a.medium"
@@ -413,7 +405,6 @@ module "sles15sp4_minion" {
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     instance_type = "t3a.medium"
@@ -431,7 +422,6 @@ module "sles15sp5_minion" {
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     instance_type = "t3a.medium"
@@ -449,7 +439,6 @@ module "sles15sp6_minion" {
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     instance_type = "t3a.medium"
@@ -467,7 +456,6 @@ module "sles15sp7_minion" {
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     instance_type = "t3a.medium"
@@ -482,7 +470,6 @@ module "sles12sp5_sshminion" {
   name                    = var.ENVIRONMENT_CONFIGURATION.sles12sp5_sshminion.name
   image                   = "sles12sp5"
   use_os_released_updates = false
-  install_salt_bundle     = false
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   gpg_keys                = ["default/gpg_keys/galaxy.key"]
@@ -500,7 +487,6 @@ module "sles15sp4_sshminion" {
   image                   = "sles15sp4o"
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     instance_type = "t3a.medium"
@@ -516,7 +502,6 @@ module "sles15sp5_sshminion" {
   image                   = "sles15sp5o"
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     instance_type = "t3a.medium"
@@ -532,7 +517,6 @@ module "sles15sp6_sshminion" {
   image                   = "sles15sp6o"
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     instance_type = "t3a.medium"
@@ -548,7 +532,6 @@ module "sles15sp7_sshminion" {
   image                   = "sles15sp7o"
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     instance_type = "t3a.medium"
@@ -567,7 +550,6 @@ module "rhel9_paygo_minion" {
   server_configuration    = module.server.configuration
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = true
   product_version         = var.ENVIRONMENT_CONFIGURATION.rhel9_paygo_minion.product_version
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {

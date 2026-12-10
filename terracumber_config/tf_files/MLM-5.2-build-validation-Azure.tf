@@ -248,7 +248,6 @@ module "sles15sp7_minion" {
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   auto_connect_to_master  = false
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     vm_size = "Standard_B2s"
@@ -263,7 +262,6 @@ module "sles15sp7_sshminion" {
   image                   = "sles15sp7o"
   sles_registration_code  = var.SLES_REGISTRATION_CODE
   use_os_released_updates = false
-  install_salt_bundle     = false
   ssh_key_path            = "./salt/controller/id_ed25519.pub"
   provider_settings = {
     vm_size = "Standard_B2s"
