@@ -158,4 +158,23 @@ jobs:
           fi
           echo "::endgroup::"
 
+          # --- RKE2 CI (runtime = "rke2": server_kubernetes and proxy_kubernetes) ---
+          echo "::group::Test 3: Validate RKE2 CI TFVars (MLM 5.2)"
+          RKE2_VARS="terracumber_config/tf_files/tfvars/ci/mlm52_rke2_ci_prg.tfvars"
+          python3 $SCRIPT_PATH \
+            --output "sumaform/rke2_merged.tfvars" \
+            --merge-files "$RKE2_VARS" "$LOCATION_VARS" \
+            --inject "CUCUMBER_GITREPO=test" \
+            --inject "CUCUMBER_BRANCH=test" \
+            --clean \
+            --keep-resources "sles15sp7_minion"
+
+          if (cd sumaform && tofu plan -var-file="rke2_merged.tfvars" "${PLAN_ARGS[@]}" > /dev/null); then
+            echo "RKE2 CI Plan: OK"
+          else
+            echo "::error::RKE2 CI Plan: FAILED"
+            failed=1
+          fi
+          echo "::endgroup::"
+
           exit $failed

@@ -8,23 +8,20 @@ node('sumaform-cucumber') {
         parameters([
             string(name: 'cucumber_gitrepo', defaultValue: 'https://github.com/SUSE/spacewalk.git', description: 'Testsuite Git Repository'),
             string(name: 'cucumber_ref', defaultValue: 'Manager-5.2', description: 'Testsuite Git reference (branch, tag...)'),
-            string(name: 'tf_file', defaultValue: 'susemanager-ci/terracumber_config/tf_files/MLM-5.2-RKE2-PRG.tf', description: 'Path to the tf file to be used'),
             string(name: 'sumaform_gitrepo', defaultValue: 'https://github.com/uyuni-project/sumaform.git', description: 'Sumaform Git Repository'),
             string(name: 'sumaform_ref', defaultValue: 'master', description: 'Sumaform Git reference (branch, tag...)'),
-            choice(name: 'sumaform_backend', choices: ['libvirt'], description: 'Sumaform backend to be used (see https://github.com/uyuni-project/sumaform#backend-choice)'),
-            choice(name: 'bin_path', choices: ['/usr/bin/tofu'], description: 'Binary path'),
-            choice(name: 'bin_plugins_path', choices: ['/usr/bin'], description: 'Plugins path'),
-            string(name: 'deploy_parallelism', defaultValue: '', description: 'Advanced: Define the number of parallel resource operations for the executable binary'),
             string(name: 'terracumber_gitrepo', defaultValue: 'https://github.com/uyuni-project/terracumber.git', description: 'Terracumber Git Repository'),
             string(name: 'terracumber_ref', defaultValue: 'master', description: 'Terracumber Git ref (branch, tag...)'),
-            booleanParam(name: 'terraform_init', defaultValue: true, description: 'Call terraform init (needed if modules are added or changes)'),
-            booleanParam(name: 'terraform_taint', defaultValue: true, description: 'Call terraform taint (so the resources, except volumes, are recreated)'),
-            booleanParam(name: 'use_previous_terraform_state', defaultValue: false, description: 'Use previous Terraform state'),
-            booleanParam(name: 'run_deployment', defaultValue: true, description: 'Run sumaform deployment'),
-            booleanParam(name: 'run_core', defaultValue: true, description: 'Run core testsuite'),
-            booleanParam(name: 'run_secondary', defaultValue: true, description: 'Run secondary testsuite'),
-            choice(name: 'rake_namespace', choices: ['cucumber', 'parallel'], description: 'Choose [parallel] (Clients and some features will run in parallel) or [cucumber] (all sequential)'),
-            string(name: 'cucumber_idle_timeout', defaultValue: '600', description: 'Idle timeout'),
+            activeChoice(name: 'minions_to_run', description: 'Node list to run during CI', choiceType: 'PT_CHECKBOX', script: [$class: 'GroovyScript', script: [$class: 'SecureGroovyScript', sandbox: true, script: """
+                return [
+                    'sles15sp7_minion:selected', 'sles15sp7_sshminion:selected',
+                    'rocky10_minion:selected', 'ubuntu2404_minion:selected'
+                ]
+            """.stripIndent()], fallbackScript: [$class: 'SecureGroovyScript', sandbox: true, script: "return ['error_loading_minions']"]]),
+            booleanParam(name: 'must_deploy', defaultValue: true, description: 'Deploy'),
+            booleanParam(name: 'must_run_core', defaultValue: true, description: 'Run Core stages (setup, reposync, proxy, init clients)'),
+            booleanParam(name: 'must_run_secondary', defaultValue: true, description: 'Run Secondary features'),
+            booleanParam(name: 'must_run_hub', defaultValue: false, description: 'Run hub_testing stage (needs a server2_containerized with runtime rke2 in the tfvars)'),
             activeChoice(name: 'functional_scopes', description: 'Choose the functional scopes that you want to test', choiceType: 'PT_CHECKBOX', script: [$class: 'GroovyScript', script: [$class: 'SecureGroovyScript', sandbox: false, script: """
                 return [
                     'scope_spacewalk_utils', 'scope_visualization', 'scope_notification_message',
@@ -33,23 +30,25 @@ node('sumaform-cucumber') {
                     'scope_maintenance_windows', 'scope_building_container_images', 'scope_openscap',
                     'scope_deblike', 'scope_rhlike', 'scope_action_chains', 'scope_salt_ssh', 'scope_tomcat',
                     'scope_changing_software_channels', 'scope_monitoring', 'scope_salt', 'scope_cobbler',
-                    'scope_hub', 'scope_retail', 'scope_configuration_channels', 'scope_content_staging', 'scope_api',
-                    'scope_power_management', 'scope_retracted_patches', 'scope_ansible', 'scope_reportdb',
-                    'scope_containerized_proxy', 'scope_hibernate', 'scope_project_lotus',
+                    'scope_hub', 'scope_retail', 'scope_configuration_channels', 'scope_content_staging', 'scope_proxy',
+                    'scope_api', 'scope_power_management', 'scope_retracted_patches', 'scope_ansible',
+                    'scope_reportdb', 'scope_containerized_proxy', 'scope_hibernate', 'scope_project_lotus',
                     'scope_software_channels_and_repositories', 'scope_ssm'
                 ]
-            """.stripIndent()], fallbackScript: [$class: 'SecureGroovyScript', sandbox: false, script: "return ['error_loading_scopes']"]])
-        ])
+            """.stripIndent()], fallbackScript: [$class: 'SecureGroovyScript', sandbox: true, script: "return ['error_loading_scopes']"]]),
+            ])
     ])
 
     stage('Checkout pipeline') {
         checkout scm
     }
-    timeout(activity: false, time: 14, unit: 'HOURS') {
-        //Capybara configuration
-        capybara_timeout = 10
-        default_timeout = 250
-        def pipeline = load "jenkins_pipelines/environments/common/pipeline-rke2.groovy"
-        pipeline.run(params)
-    }
+    def mutableParams = [:] + params
+    mutableParams.product_version = "5.2-nightly"
+    mutableParams.base_os = "slmicro62o"
+    mutableParams.deployment_tfvars = 'susemanager-ci/terracumber_config/tf_files/tfvars/ci/mlm52_rke2_ci_prg.tfvars'
+    mutableParams.mode = 'ci'
+    mutableParams.nightly = true
+    mutableParams.show_product_changes = true
+    def pipeline = load "jenkins_pipelines/environments/common/pipeline-ci.groovy"
+    pipeline.run(mutableParams)
 }
