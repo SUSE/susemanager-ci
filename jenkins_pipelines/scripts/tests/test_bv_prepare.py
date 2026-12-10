@@ -173,6 +173,20 @@ class TestBvPrepare(BvPrepareCase):
         self.assertEqual(gate["tickets"][0]["mi_ids"], ["46932"])
         self.assertEqual(gate["tickets"][0]["slfo_prs"], ["9672"])
 
+    def test_gate_carries_the_registry_of_the_containers_mi(self):
+        row = "|SLE 15-SP7 and SL Micro 6.1|containers|READY|SUSE:Maintenance:46932|x|\n"
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51.replace("h2. Other classic", row + "h2. Other classic"))],
+                            ["/Maintenance:/46932/", "PullRequest:/9672:/SLES"])
+        self.assertEqual(self.run_job(server, "--jira", "MSQA-1061", "--releases", "5.1").returncode, EXIT_GREEN)
+        self.assertEqual(self.gate()["container_registry"], {"5.1": "registry.suse.de/suse/maintenance/46932/suse_sle-15-sp7_update_products_multilinuxmanager51_update_containerfile"})
+        self.assertEqual(json.loads((self.out / "gate-5.1.json").read_text())["container_registry"], self.gate()["container_registry"])
+
+    def test_gate_warns_when_the_ticket_has_no_containers_mi(self):
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], ["/Maintenance:/46932/", "PullRequest:/9672:/SLES"])
+        self.assertEqual(self.run_job(server, "--jira", "MSQA-1061", "--releases", "5.1").returncode, EXIT_GREEN)
+        self.assertEqual(self.gate()["container_registry"], {})
+        self.assertTrue(any("no containers MI" in w for w in self.gate()["warnings"]))
+
     def test_other_classic_salt_packages_section_is_ignored(self):
         published = ["/Maintenance:/46932/", "/Maintenance:/99999/", "PullRequest:/9672:/SLES", "PullRequest:/7777:/SLES"]
         server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], published)

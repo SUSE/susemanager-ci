@@ -36,6 +36,16 @@ class TestParse(unittest.TestCase):
         self.assertEqual(t["mi_ids"], ["46932"])
         self.assertEqual(t["not_ready"], 2)
 
+    def test_containers_mi_comes_from_the_containers_row(self):
+        t = h.parse_ticket(issue("MSQA-1061", "SUSE Multi-Linux Manager 5.1 - 5.1.6 MU",
+                                 "|SLE 15-SP7|updated extensions|READY|SUSE:Maintenance:46932| |\n|SLE 15-SP7 and SL Micro 6.1|containers|READY|SUSE:Maintenance:48356|x|"))
+        self.assertEqual(t["container_mi"], "48356")
+        self.assertIsNone(h.parse_ticket(issue("MSQA-1062", "SUSE Multi-Linux Manager 5.2 - 5.2.2", DESCRIPTION_52))["container_mi"])
+
+    def test_container_registry_of_a_maintenance_incident(self):
+        self.assertEqual(h.container_registry("5.1", "48356"), "registry.suse.de/suse/maintenance/48356/suse_sle-15-sp7_update_products_multilinuxmanager51_update_containerfile")
+        self.assertEqual(h.container_registry("5.2", "48385"), "registry.suse.de/suse/maintenance/48385/suse_sle-15-sp7_update_products_multilinuxmanager52_update_containerfile")
+
     def test_mis_are_deduplicated_in_order(self):
         t = h.parse_ticket(issue("MSQA-1062", "SUSE Multi-Linux Manager 5.2 - 5.2.2", DESCRIPTION_52))
         self.assertEqual(t["mi_ids"], ["47441", "47565"])
