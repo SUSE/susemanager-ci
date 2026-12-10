@@ -66,7 +66,7 @@ node('sumaform-cucumber') {
     mutableParams.json_generator_version = "52-micro"
     mutableParams.non_MU_channels_tasks_file = "susemanager-ci/jenkins_pipelines/data/non_MU_channels_tasks_52.json"
     mutableParams.tf_file = "MLM-5.2-build-validation-paygo-AWS.tf"
-    mutableParams.deployment_tfvars = "susemanager-ci/terracumber_config/tf_files/tfvars/build-validation-tfvars/mlm52_paygo_build_validation_aws.tfvars"
+    mutableParams.deployment_tfvars = "susemanager-ci/terracumber_config/tf_files/tfvars/build-validation/mlm52_paygo_build_validation_aws.tfvars"
     mutableParams.bin_path = "/usr/bin/tofu"
     mutableParams.bin_plugins_path = "/usr/bin"
 

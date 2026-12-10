@@ -32,7 +32,7 @@ node('sumaform-cucumber') {
         checkout scm
     }
     def mutableParams = [:] + params
-    mutableParams.deployment_tfvars = 'susemanager-ci/terracumber_config/tf_files/tfvars/ci-tfvars/mlm52_maxime_personal.tfvars'
+    mutableParams.deployment_tfvars = 'susemanager-ci/terracumber_config/tf_files/tfvars/ci/mlm52_maxime_personal.tfvars'
     mutableParams.mode = 'ci'
     mutableParams.capybara_timeout = 10
     mutableParams.default_timeout = 250

@@ -14,13 +14,13 @@ terracumber_config/
 │   │   ├── build-validation-single-provider.tf
 │   │   └── build-validation-multi-providers.tf
 │   ├── tfvars/
-│   │   ├── build-validation-tfvars/   # Per-environment tfvars for BV pipelines
+│   │   ├── build-validation/   # Per-environment tfvars for BV pipelines
 │   │   │   ├── mlm51_micro_build_validation_prg.tfvars
 │   │   │   ├── mlm52_micro_build_validation_prg.tfvars
 │   │   │   ├── mlm52_sles_build_validation_slc.tfvars
 │   │   │   └── ...
-│   │   ├── ci-tfvars/                 # Per-environment tfvars for nightly CI (mlm51_ci_prg, mlm52_podman_ci_prg, mlmhead_podman_ci_prg, uyuni_master_podman_ci_prg, ...)
-│   │   ├── sle-update-tfvars/         # Per-environment tfvars for SLE update pipelines
+│   │   ├── ci/                 # Per-environment tfvars for nightly CI (mlm51_ci_prg, mlm52_podman_ci_prg, mlmhead_podman_ci_prg, uyuni_master_podman_ci_prg, ...)
+│   │   ├── sle-update/         # Per-environment tfvars for SLE update pipelines
 │   │   │   └── ...
 │   │   └── location.tfvars            # Location-specific network/infrastructure values
 │   └── variables/
@@ -50,7 +50,7 @@ The wrapper templates call the sumaform `test_environment` module and pass the a
 
 ### tfvars files
 
-Each environment has a dedicated `.tfvars` file under `tfvars/build-validation-tfvars/`. The file naming convention is:
+Each environment has a dedicated `.tfvars` file under `tfvars/build-validation/`. The file naming convention is:
 
 ```
 <product_version>_<image_type>_build_validation_<location>.tfvars
@@ -58,7 +58,7 @@ Each environment has a dedicated `.tfvars` file under `tfvars/build-validation-t
 
 For example: `mlm52_micro_build_validation_prg.tfvars`
 
-CI tfvars (`tfvars/ci-tfvars/`) use the same lowercase style, `<product_version>[_<flavour>]_ci_<location>.tfvars` (e.g. `mlm52_podman_ci_prg.tfvars`, `uyuni_master_podman_ci_prg.tfvars`), and the same structure. They are consumed by `jenkins_pipelines/environments/common/pipeline-ci.groovy`.
+CI tfvars (`tfvars/ci/`) use the same lowercase style, `<product_version>[_<flavour>]_ci_<location>.tfvars` (e.g. `mlm52_podman_ci_prg.tfvars`, `uyuni_master_podman_ci_prg.tfvars`), and the same structure. They are consumed by `jenkins_pipelines/environments/common/pipeline-ci.groovy`.
 
 Each tfvars file defines two top-level variables:
 

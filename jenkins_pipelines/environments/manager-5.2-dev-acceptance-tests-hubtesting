@@ -49,7 +49,7 @@ node('sumaform-cucumber') {
     }
     def mutableParams = [:] + params
     mutableParams.container_registry = "registry.suse.de"
-    mutableParams.deployment_tfvars = 'susemanager-ci/terracumber_config/tf_files/tfvars/ci-tfvars/mlm52_hubtesting_ci.tfvars'
+    mutableParams.deployment_tfvars = 'susemanager-ci/terracumber_config/tf_files/tfvars/ci/mlm52_hubtesting_ci.tfvars'
     mutableParams.mode = 'ci'
     def pipeline = load "jenkins_pipelines/environments/common/pipeline-ci.groovy"
     pipeline.run(mutableParams)

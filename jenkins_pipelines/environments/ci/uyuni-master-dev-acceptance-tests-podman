@@ -46,7 +46,7 @@ node('sumaform-cucumber') {
     mutableParams.product_version = "uyuni-master"
     mutableParams.base_os = "tumbleweedo"
     mutableParams.container_registry = "registry.opensuse.org/systemsmanagement/uyuni/master/containerfile"
-    mutableParams.deployment_tfvars = 'susemanager-ci/terracumber_config/tf_files/tfvars/ci-tfvars/uyuni_master_podman_ci_prg.tfvars'
+    mutableParams.deployment_tfvars = 'susemanager-ci/terracumber_config/tf_files/tfvars/ci/uyuni_master_podman_ci_prg.tfvars'
     mutableParams.mode = 'ci'
     mutableParams.nightly = true
     mutableParams.show_product_changes = false
