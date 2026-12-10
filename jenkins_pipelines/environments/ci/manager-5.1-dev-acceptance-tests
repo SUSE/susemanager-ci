@@ -46,7 +46,7 @@ node('sumaform-cucumber') {
     mutableParams.product_version = "5.1-nightly"
     mutableParams.base_os = "slmicro61o"
     mutableParams.container_registry = "registry.suse.de"
-    mutableParams.deployment_tfvars = 'susemanager-ci/terracumber_config/tf_files/tfvars/ci-tfvars/mlm51_ci_prg.tfvars'
+    mutableParams.deployment_tfvars = 'susemanager-ci/terracumber_config/tf_files/tfvars/ci/mlm51_ci_prg.tfvars'
     mutableParams.mode = 'ci'
     mutableParams.nightly = true
     mutableParams.show_product_changes = true
