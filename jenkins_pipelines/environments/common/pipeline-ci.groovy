@@ -47,6 +47,8 @@ def run(params) {
             def previous_commit = null
             def product_commit = null
             def runtime = env.JOB_BASE_NAME.endsWith('-RKE2') ? 'rke2' : 'podman'
+            // RKE2 jobs deploy the VMs with runtime = "rke2" in their tfvars, then the testsuite installs RKE2, the server and the proxy
+            def isRke2 = runtime == 'rke2'
             def mirror_scope = isNightly ? env.JOB_BASE_NAME.split('-acceptance-tests')[0].replaceAll("-dev", "") : null
             def ci_label_map = [
                     '5.1'  : '5.1_ci',
@@ -250,6 +252,24 @@ def run(params) {
                         }
                     } else {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
+                    }
+                }
+
+                // RKE2 only: the testsuite installs RKE2, then the server and the proxy (with the hub, when the environment has one) on it.
+                // Other jobs leave these stages out instead of showing them skipped.
+                if (isRke2) {
+                    [['Install RKE2', 'kubernetes_install_rke2'],
+                     ['Install Server on RKE2', 'kubernetes_install_mlm_server_on_rke2'],
+                     ['Install Proxy on RKE2', 'kubernetes_install_mlm_proxy_on_rke2']].each { st ->
+                        stage(st[0]) {
+                            if (params.must_deploy) {
+                                withIdleTimeout {
+                                    sh cucumberCmd("cucumber:${st[1]}")
+                                }
+                            } else {
+                                Utils.markStageSkippedForConditional(STAGE_NAME)
+                            }
+                        }
                     }
                 }
 
