@@ -57,7 +57,6 @@ Contains the shared Groovy pipeline scripts reused across multiple jobs:
 | `pipeline-personal.groovy`                 | Personal CI pipeline                 |
 | `pipeline-ci.groovy`                       | CI pipeline (tfvars deployment, core, secondary, hub) used by `environments/ci/` and `reference/` |
 | `pipeline.groovy`                          | Legacy testsuite pipeline (remaining CI jobs, e.g. RKE2) |
-| `pipeline-reference.groovy` / `pipeline-reference-new.groovy` | Reference environment pipelines |
 | `pipeline-salt-shaker.groovy`              | Salt-shaker pipeline                 |
 
 ## Build Validation pipeline

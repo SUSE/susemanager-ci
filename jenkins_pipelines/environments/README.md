@@ -22,11 +22,9 @@ For `manager-Test*-cucumber` jobs, squads can also decide to add more parameters
 
 Contains the real deal. The code to run the steps such as a git cloning, terracumber provisioning, cucumber testsuite steps, etc.
 
-Currently there are two groovy files:
+Main groovy files:
 
-- [common/pipeline.groovy](common/pipeline.groovy) is used on jobs that run a cucumber testsuite.
-- [pipeline-reference.groovy](pipeline-reference.groovy) is used on jobs that provisiong reference environments (they don't use cucumber at all)
-
-At some point we should consider a refactor of the two files, to unify code that is used at both "pipelines".
+- [common/pipeline-ci.groovy](common/pipeline-ci.groovy) is used on the CI and reference jobs (tfvars-based deployment).
+- [common/pipeline.groovy](common/pipeline.groovy) is the legacy pipeline, used on the remaining jobs that run a cucumber testsuite (e.g. RKE2).
 
 Needless to say, new groovy files can be defined if your needs are different.
