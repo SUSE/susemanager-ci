@@ -92,6 +92,10 @@ def run(params) {
                                         returnStdout: true)
                                 def repositories = sh(script: "cat ${local_mirror_dir}/salt/mirror/etc/minimum_repositories_testsuite.yaml",
                                         returnStdout: true)
+                                // BYOS servers take their product repositories from the mirror, PAYG ones from AWS
+                                if (params.mirror_byos_server_repositories) {
+                                    repositories += "\n" + sh(script: "cat ${local_mirror_dir}/salt/mirror/etc/minimum_repositories_server52_byos.yaml", returnStdout: true)
+                                }
                                 if (!mu_repositories.isEmpty()) {
                                     mu_repositories.split("\n").each { item ->
                                         repositories = "${repositories}\n\n" +

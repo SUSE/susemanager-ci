@@ -8,7 +8,13 @@ def run(params) {
             env.resultdirbuild = "${resultdir}/${BUILD_NUMBER}"
             // Read from getNodesHandler(), which only sees the job parameters
             env.terraform_bin = params.bin_path
-            GString aws_dir = "${resultdir}/sumaform-aws"
+            // Cloud the environment is deployed to: aws (default) or azure. Only the deployment differs, the test stages are the same
+            String cloud = params.cloud ?: 'aws'
+            // Read from getNodesHandler() too
+            env.tf_dir = "${resultdir}/sumaform-${cloud}"
+            String tf_dir = env.tf_dir
+            // Azure: exports the ARM_* variables of the azure-secrets credential without echoing them. AWS reads AWS_SHARED_CREDENTIALS_FILE directly
+            def cloudInit = cloud == 'azure' ? 'set +x; set -a; . "${AZURE_SECRETS_FILE}"; set +a; set -x' : 'true'
             env.exports = "export BUILD_NUMBER=${BUILD_NUMBER}; export BUILD_VALIDATION=true; export CUCUMBER_PUBLISH_QUIET=true;"
 
             // Inactivity timeout: kills a cucumber run that has stopped producing output entirely.
@@ -58,7 +64,11 @@ def run(params) {
             // so every environment offering mi_ids has to name the version explicitly.
             def json_generator_version = params.json_generator_version ?: ''
 
-            env.common_params = "--outputdir ${resultdir} --tf susemanager-ci/terracumber_config/tf_files/${params.tf_file} --gitfolder ${aws_dir} --bastion_ssh_key ${params.key_file} --terraform-bin ${params.bin_path}"
+            env.common_params = "--outputdir ${resultdir} --tf susemanager-ci/terracumber_config/tf_files/${params.tf_file} --gitfolder ${tf_dir} --bastion_ssh_key ${params.key_file} --terraform-bin ${params.bin_path}"
+            if (cloud == 'azure') {
+                // terracumber defaults to the AWS bastion user (ec2-user)
+                env.common_params = "${common_params} --bastion_user azureuser"
+            }
 
             //Capybara configuration
             def capybara_timeout = 30
@@ -74,13 +84,13 @@ def run(params) {
                     error("destroy_environment requires confirm_destroy to be checked too")
                 }
                 stage('Destroy environment') {
-                    if (!fileExists("${aws_dir}/terraform.tfstate")) {
-                        error("No terraform state in ${aws_dir} on this agent: nothing to destroy")
+                    if (!fileExists("${tf_dir}/terraform.tfstate")) {
+                        error("No terraform state in ${tf_dir} on this agent: nothing to destroy")
                     }
                     withCreds {
-                        sh "${credInit}; cd ${aws_dir} || exit 1; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
+                        sh "${credInit}; ${cloudInit}; cd ${tf_dir}; ${params.bin_path} init; ${params.bin_path} destroy -auto-approve"
                     }
-                    sh "rm -rf ${aws_dir}"
+                    sh "rm -rf ${tf_dir}"
                     currentBuild.description = "environment destroyed"
                 }
                 return
@@ -94,12 +104,16 @@ def run(params) {
                     dir("susemanager-ci") {
                         checkout scm
                     }
-                    sh "./terracumber-cli ${common_params} --gitrepo ${params.sumaform_gitrepo} --gitref ${params.sumaform_ref} --runstep gitsync --sumaform-backend aws"
+                    sh "./terracumber-cli ${common_params} --gitrepo ${params.sumaform_gitrepo} --gitref ${params.sumaform_ref} --runstep gitsync --sumaform-backend ${cloud}"
                 }
 
 
                 if (params.must_deploy) {
-                    stage("Deploy AWS with MU") {
+                    stage("Deploy ${cloud == 'azure' ? 'Azure' : 'AWS'} with MU") {
+                        // Azure: BYOS repositories would otherwise fall back to dist.suse.de/ibs, unreachable from Azure
+                        if (cloud == 'azure' && !mirror_hostname) {
+                            error("mirror_hostname is required for Azure deployments")
+                        }
                         // Generate custom_repositories.json file in the workspace from the value passed by parameter
                         if (params.custom_repositories?.trim()) {
                             writeFile file: 'custom_repositories.json', text: params.custom_repositories, encoding: "UTF-8"
@@ -124,34 +138,47 @@ def run(params) {
                             sh "sed -i 's/ibs\\///g' ${WORKSPACE}/custom_repositories.json"
                         }
 
-                        // Deploy into the shared AWS infrastructure (VPC, private network, bastion) created by the mirror pipeline
                         def NAME_PREFIX = env.JOB_NAME.toLowerCase().replace('.', '-')
-                        writeFile file: "${aws_dir}/terraform.tfvars", encoding: "UTF-8", text:
-                                "REGION = \"${params.aws_region}\"\n" +
-                                "AVAILABILITY_ZONE = \"${params.aws_availability_zone}\"\n" +
+                        // Deploy into the shared infrastructure (network, bastion) created by the infra pipeline of the cloud
+                        def cloud_configuration
+                        if (cloud == 'azure') {
+                            // Azure installs the public half of key_file on the instances
+                            def public_key_file = "${tf_dir}/key_file.pub"
+                            sh "ssh-keygen -y -f ${params.key_file} > ${public_key_file}"
+                            cloud_configuration = "LOCATION = \"${params.azure_location}\"\n" +
+                                    "RESOURCE_GROUP_NAME = \"${params.resource_group_name}\"\n" +
+                                    "PUBLIC_KEY_FILE = \"${public_key_file}\"\n"
+                        } else {
+                            cloud_configuration = "REGION = \"${params.aws_region}\"\n" +
+                                    "AVAILABILITY_ZONE = \"${params.aws_availability_zone}\"\n" +
+                                    "KEY_NAME = \"${params.key_name}\"\n"
+                        }
+                        writeFile file: "${tf_dir}/terraform.tfvars", encoding: "UTF-8", text: cloud_configuration +
                                 "NAME_PREFIX = \"${NAME_PREFIX}-\"\n" +
                                 "INFRA_NAME_PREFIX = \"${params.infra_name_prefix}\"\n" +
-                                "KEY_FILE = \"${params.key_file}\"\n" +
-                                "KEY_NAME = \"${params.key_name}\"\n"
+                                "KEY_FILE = \"${params.key_file}\"\n"
 
-                        def scriptArgs = " --output ${aws_dir}/terraform.tfvars"
-                        scriptArgs += " --merge-files ${aws_dir}/terraform.tfvars ${params.deployment_tfvars}"
+                        def scriptArgs = " --output ${tf_dir}/terraform.tfvars"
+                        scriptArgs += " --merge-files ${tf_dir}/terraform.tfvars ${params.deployment_tfvars}"
                         scriptArgs += " --inject CUCUMBER_GITREPO=${params.cucumber_gitrepo}"
                         scriptArgs += " --inject CUCUMBER_BRANCH=${params.cucumber_ref}"
-                        scriptArgs += " --inject ARCHITECTURE=${params.architecture}"
                         scriptArgs += " --inject MIRROR=${mirror_hostname}"
-                        scriptArgs += " --inject SERVER_AMI=${server_ami}"
-                        scriptArgs += " --inject PROXY_AMI=${proxy_ami}"
-                        scriptArgs += " --clean --keep-resources ${params.minions_to_run.split(', ').join(' ')}"
+                        scriptArgs += " --inject ARCHITECTURE=${params.architecture}"
+                        if (cloud == 'aws') {
+                            scriptArgs += " --inject SERVER_AMI=${server_ami}"
+                            scriptArgs += " --inject PROXY_AMI=${proxy_ami}"
+                        }
+                        scriptArgs += " --clean --keep-resources ${params.minions_to_run.split(/,\s*/).join(' ')}"
                         if (fileExists('custom_repositories.json')) {
                             scriptArgs += " --custom-repositories-json ${WORKSPACE}/custom_repositories.json"
                         }
 
-                        // Deploying AWS server using MU repositories
+                        // Deploying the server using MU repositories. Every run deploys fresh hosts
+                        def taint = cloud == 'azure' ? '.*(azurerm_linux_virtual_machine|azurerm_managed_disk).*' : '.*(domain|main_disk).*'
                         sh "python3 ${tfvarsPrepareScript} ${scriptArgs}"
 
                         withCreds {
-                            sh "${credInit}; export TERRAFORM=${params.bin_path}; export TERRAFORM_PLUGINS=${params.bin_plugins_path}; ./terracumber-cli ${common_params} --logfile ${resultdirbuild}/sumaform-aws.log --timings-file ${resultdirbuild}/sumaform-aws-timings.jsonl --graph-file ${resultdirbuild}/sumaform-aws-graph.dot.gz --init --taint '.*(domain|main_disk).*' --custom-repositories ${WORKSPACE}/custom_repositories.json --runstep provision --sumaform-backend aws"
+                            sh "${credInit}; ${cloudInit}; export TERRAFORM=${params.bin_path}; export TERRAFORM_PLUGINS=${params.bin_plugins_path}; ./terracumber-cli ${common_params} --logfile ${resultdirbuild}/sumaform-${cloud}.log --init --taint '${taint}' --custom-repositories ${WORKSPACE}/custom_repositories.json --runstep provision --sumaform-backend ${cloud}"
                         }
                         deployed = true
 
@@ -381,8 +408,7 @@ def run(params) {
             }
             finally {
                 stage('Save TF state') {
-                    safe.run('deploy-report') { sh "test -f ${env.WORKSPACE}/results/sumaform-aws/tools/deploy_report/deploy_report.py && python3 ${env.WORKSPACE}/results/sumaform-aws/tools/deploy_report/deploy_report.py --folder ${env.WORKSPACE}/results/${env.BUILD_NUMBER} --parallelism ${params.deploy_parallelism ?: 10} || true" }
-                    archiveArtifacts artifacts: "results/sumaform-aws/terraform.tfstate, results/sumaform-aws/.terraform/**/*, results/${env.BUILD_NUMBER}/*-timings.jsonl, results/${env.BUILD_NUMBER}/*-deploy-report.txt, results/${env.BUILD_NUMBER}/*-graph.dot.gz", allowEmptyArchive: true
+                    archiveArtifacts artifacts: "results/sumaform-${cloud}/terraform.tfstate, results/sumaform-${cloud}/.terraform/**/*", allowEmptyArchive: true
                 }
 
                 stage('Get results') {
@@ -608,7 +634,7 @@ def getNodesHandler(minionType = 'default') {
     Set<String> nodeList = new HashSet<String>()
     Set<String> envVar = new HashSet<String>()
     def MUSyncStatus = [:]
-    def modules = sh(script: "cd ${resultdir}/sumaform-aws || exit 1; ${terraform_bin} state list",
+    def modules = sh(script: "cd ${env.tf_dir}; ${terraform_bin} state list",
             returnStdout: true)
     String[] moduleList = modules.split("\n")
     moduleList.each { lane ->
@@ -625,7 +651,7 @@ def getNodesHandler(minionType = 'default') {
         }
     }
     // Convert jenkins minions list parameter to list
-    Set<String> nodesToRun = params.minions_to_run.split(', ').findAll { it }
+    Set<String> nodesToRun = params.minions_to_run.split(/,\s*/).findAll { it }
     // Create a variable with declared nodes on Jenkins side but not deploy and print it
     def notDeployedNode = nodesToRun.findAll { !nodeList.contains(it) }
     println "These minions are declared in jenkins but not deployed! ${notDeployedNode}"

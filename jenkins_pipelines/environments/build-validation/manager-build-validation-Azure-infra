@@ -14,8 +14,9 @@ node('sumaform-cucumber') {
             string(name: 'resource_group_name', defaultValue: 'suma-ci-resources', description: 'Existing Azure resource group where to deploy the infrastructure (required, it is never created nor destroyed by this pipeline)'),
             string(name: 'infra_name_prefix', defaultValue: 'mlm-bv-azure-', description: 'Name prefix of the shared Azure infrastructure (virtual network, bastion), to be passed to the Azure BV pipelines'),
             string(name: 'key_file', defaultValue: '/home/jenkins/.ssh/testing-suma.pem', description: 'Path to the SSH private key to access the instances in Azure: its public key is installed on them'),
-            text(name: 'allowed_IPS', defaultValue: '195.135.223.0/24', description: 'Public IPs or CIDRs allowed to SSH/HTTPS into the public subnet (bastion), separated by new line: keep the Jenkins workers, add your own if needed'),
-            booleanParam(name: 'destroy_environment', defaultValue: false, description: 'Destroy the infrastructure deployed by the previous runs instead of deploying. Destroy the server pipelines environments first'),
+            text(name: 'allowed_IPS', defaultValue: '195.135.223.0/24', description: 'Public IPs or CIDRs allowed to SSH/HTTPS into the public subnet (bastion), separated by new line: keep the Jenkins workers and the suma-05 mirror, add your own if needed'),
+            booleanParam(name: 'deploy_mirrors', defaultValue: true, description: 'Deploy the suma-05 local mirror and the Azure mirror and sync the repositories. If unchecked, only the virtual network and bastion are deployed, and an Azure mirror from a previous run is destroyed'),
+            booleanParam(name: 'destroy_environment', defaultValue: false, description: 'Destroy the infrastructure and the suma-05 mirror deployed by the previous runs instead of deploying. Destroy the server pipelines environments first'),
             booleanParam(name: 'confirm_destroy', defaultValue: false, description: 'Confirm destroy_environment: both must be checked'),
         ])
     ])
