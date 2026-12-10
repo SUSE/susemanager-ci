@@ -25,6 +25,6 @@ Contains the real deal. The code to run the steps such as a git cloning, terracu
 Main groovy files:
 
 - [common/pipeline-ci.groovy](common/pipeline-ci.groovy) is used on the CI and reference jobs (tfvars-based deployment).
-- [common/pipeline.groovy](common/pipeline.groovy) is the legacy pipeline, used on the remaining jobs that run a cucumber testsuite (e.g. RKE2).
+- [common/pipeline.groovy](common/pipeline.groovy) is the legacy pipeline, used on the remaining jobs that run a cucumber testsuite.
 
 Needless to say, new groovy files can be defined if your needs are different.
