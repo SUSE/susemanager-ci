@@ -47,7 +47,7 @@ module "base_core" {
     "sles15sp4o", "sles15sp5o", "sles15sp6o", "sles15sp7o",
     "sles160o", "sles161o", "slesforsap160o", "slesforsap161o",
     "slemicro53-ign", "slemicro54-ign", "slemicro55o",
-    "slmicro60o", "slmicro61o", "slmicro62o",
+    "slmicro60o", "slmicro61o", "slmicro62o", "tumbleweedo",
     "almalinux8o", "almalinux9o", "almalinux10o",
     "amazonlinux2023o",
     "centos7o",
