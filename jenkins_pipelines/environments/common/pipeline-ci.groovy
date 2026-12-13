@@ -64,8 +64,8 @@ def run(params) {
             if (rrtg_version in ['5.2', 'head']) {
                 rrtg_version += isRke2 ? '-rke2' : '-podman'
             }
-            if (isNightly && !rrtg_version && env.JOB_BASE_NAME == 'uyuni-master-dev-acceptance-tests-podman') {
-                rrtg_version = 'uyuni-podman'
+            if (isNightly && !rrtg_version && env.JOB_BASE_NAME in ['uyuni-master-dev-acceptance-tests-podman', 'uyuni-master-dev-acceptance-tests-RKE2']) {
+                rrtg_version = "uyuni-${runtime}"
             }
             if (showProductChanges) {
                 // Retrieve the hash commit of the last product built in OBS/IBS and previous job

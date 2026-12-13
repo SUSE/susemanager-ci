@@ -49,6 +49,8 @@ node('sumaform-cucumber') {
     mutableParams.mode = 'ci'
     mutableParams.nightly = true
     mutableParams.show_product_changes = true
-    def pipeline = load "jenkins_pipelines/environments/common/pipeline-ci.groovy"
-    pipeline.run(mutableParams)
+    timeout(activity: false, time: 14, unit: 'HOURS') {
+        def pipeline = load "jenkins_pipelines/environments/common/pipeline-ci.groovy"
+        pipeline.run(mutableParams)
+    }
 }
