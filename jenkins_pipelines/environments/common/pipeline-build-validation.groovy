@@ -188,6 +188,14 @@ def run(params) {
                                     }
                                 }
                             }
+                            // Upgrade run: the server and proxy patch repositories must not be present at deploy, otherwise
+                            // provisioning (combustion, pkg.latest) already installs the patched tools. They are added at the
+                            // upgrade stage from upgrade_server_tools_repo / upgrade_proxy_tools_repo. Client sections stay.
+                            if (params.must_run_upgrade && fileExists('custom_repositories.json')) {
+                                def customRepos = readJSON(file: 'custom_repositories.json')
+                                ['server_transactional', 'server_non_transactional', 'proxy_transactional', 'proxy_non_transactional'].each { customRepos.remove(it) }
+                                writeJSON(file: 'custom_repositories.json', json: customRepos)
+                            }
 
                             def locationFile = "susemanager-ci/terracumber_config/tf_files/tfvars/location.tfvars"
                             def outputFile = "${localSumaformDirPath}terraform.tfvars"
