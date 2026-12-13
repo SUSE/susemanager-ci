@@ -27,6 +27,8 @@ ENVIRONMENT_CONFIGURATION = {
     disable_auto_channel_sync = false
     use_os_released_updates   = false
     server_mounted_mirror     = ""
+    kubernetes_create_static_var_spacewalk_pv = true
+    kubernetes_create_static_var_pgsql_pv     = true
     runtime            = "rke2"
     container_registry = "registry.suse.de/devel/galaxy/manager/main/mlm-beta-products-sle15/containerfile/suse/multi-linux-manager/5.3/x86_64"
     helm_chart_name    = "server-helm"
@@ -91,7 +93,7 @@ ENVIRONMENT_CONFIGURATION = {
 }
 BASE_CONFIGURATIONS = {
   base_core = {
-    images             = ["rocky10o", "opensuse160o", "ubuntu2404o", "sles15sp7o", "sles15sp6o", "slmicro61o", "slmicro62o", "slemicro55o"]
+    images             = ["slmicro62o", "opensuse160o", "ubuntu2404o", "sles15sp7o", "rocky10o"]
     pool               = "ssd"
     bridge             = "br0"
     hypervisor         = "suma-01.mgr.suse.de"
