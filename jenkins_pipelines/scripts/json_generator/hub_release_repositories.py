@@ -42,6 +42,7 @@ DEFAULT_JIRA_URL = "https://jira.suse.com"
 RELEASES = ("5.1", "5.2")
 SERVER_HEADING_RE = re.compile(r"extensions|server|proxy")
 MI_RE = re.compile(r"SUSE:/?Maintenance:/?(\d+)")
+CONTAINERS_ROW_RE = re.compile(r"\|\s*containers?\s*\|", re.I)  # a table row whose cell is "containers": the MI of the server and proxy container images
 RELEASE_RE = re.compile(r"Linux Manager\s+(\d+\.\d+)")
 KEY_RE = re.compile(r"([A-Z][A-Z0-9]+-\d+)")
 PR_RE = re.compile(r"PullRequest:/?(\d+)")
@@ -54,6 +55,11 @@ REGISTRY_HINT = {
     "5.1": "registry.suse.de/suse/sle-15-sp7/update/products/multilinuxmanager51/update/containerfile "
            "(already the default of manager-5.1-qe-hub-testing)",
 }
+
+
+def container_registry(release: str, mi: str) -> str:
+    """Registry of the containers of one maintenance incident: what the BV pipelines take as server/proxy_container_registry."""
+    return f"registry.suse.de/suse/maintenance/{mi}/suse_sle-15-sp7_update_products_multilinuxmanager{release.replace('.', '')}_update_containerfile"
 
 
 def drop_ignored_section(description: str) -> str:
@@ -107,6 +113,7 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
         raise SystemExit(
             f"{issue['key']}: cannot tell the release from the summary '{summary}'. "
             f"Pass it as {issue['key']}=5.1 or {issue['key']}=5.2")
+    container_mi = next((mi for row in description.splitlines() if CONTAINERS_ROW_RE.search(row) for mi in MI_RE.findall(row)), None)
     mi_ids: list[str] = []
     for mi in MI_RE.findall(description):
         if mi not in mi_ids:
@@ -152,6 +159,7 @@ def parse_ticket(issue: dict, release_override: str | None = None) -> dict:
         "status": (fields.get("status") or {}).get("name", "?"),
         "release": release,
         "mi_ids": mi_ids,
+        "container_mi": container_mi,
         "not_ready": description.count("NOT READY"),
         "not_ready_rows": [row.strip() for row in description.splitlines() if "NOT READY" in row],
         "not_ready_server_rows": server_rows,

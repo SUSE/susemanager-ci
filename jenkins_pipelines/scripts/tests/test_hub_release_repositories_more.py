@@ -145,7 +145,7 @@ class TestParseTicketMore(unittest.TestCase):
         self.assertEqual(t, {"key": "MSQA-5", "summary": "Linux Manager 5.2 MU", "status": "In QA",
                              "release": "5.2", "mi_ids": ["7"], "not_ready": 1, "slfo_prs": [], "packages_prs": [],
                              "due_date": None, "not_ready_rows": ["SUSE:Maintenance:7 NOT READY"],
-                             "not_ready_server_rows": [], "shared_mi_ids": ["7"]})
+                             "not_ready_server_rows": [], "shared_mi_ids": ["7"], "container_mi": None})
 
     def test_override_wins_over_summary(self):
         t = h.parse_ticket(issue("MSQA-5", "Linux Manager 5.2 MU", ""), "5.1")

@@ -44,7 +44,7 @@ EXIT_GREEN, EXIT_BLOCKED, EXIT_BROKEN = 0, 10, 1
 DIGITS = {"5.1": "51", "5.2": "52"}
 TOKEN_RE = re.compile(r"^[A-Z][A-Z0-9]+-\d+(=5\.[12])?$")
 MAX_RECENCY_DAYS = 365
-PER_RELEASE = ("mis", "checks", "due_dates", "missing", "merge_warnings", "missing_packages", "stale_packages", "not_ready_rows")
+PER_RELEASE = ("mis", "container_registry", "checks", "due_dates", "missing", "merge_warnings", "missing_packages", "stale_packages", "not_ready_rows")
 
 
 def build_repository_set(release: str, mi_ids: list[str], slfo_prs: list[str]) -> tuple[dict, list[str]]:
@@ -282,6 +282,16 @@ def prepare(args, outdir: Path, sets: dict) -> dict:
     gate["mis"] = {release: [{"mi": mi, "ticket": next(t["key"] for t in tickets if mi in t["mi_ids"] or mi in t.get("shared_mi_ids", [])),
                               "shared": not any(t["release"] == release and mi in t["mi_ids"] for t in tickets)} for mi in mis]
                    for release, mis in plan.items()}
+    # the containers MI of the ticket of each release: the pipelines must run its images, not their default registry (gate["container_registry"], read by the n8n start workflow)
+    gate["container_registry"] = {}
+    for release in plan:
+        if release in content_scopes and "server" not in content_scopes[release]:
+            continue  # client tools only: the server and proxy containers are not under test
+        mi = next((t["container_mi"] for t in tickets if t["release"] == release and t.get("container_mi")), None)
+        if mi:
+            gate["container_registry"][release] = hub.container_registry(release, mi)
+        else:
+            gate["warnings"].append(f"{release}: no containers MI in the ticket(s), the pipelines keep their default container registry")
     for release, mis in plan.items():
         slfo = slfo_plan[release]
         try:
