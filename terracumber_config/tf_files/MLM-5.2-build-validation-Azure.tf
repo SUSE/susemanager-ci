@@ -268,6 +268,22 @@ module "sles15sp7_sshminion" {
   }
 }
 
+// Azure Marketplace RHEL image (pay-as-you-go, repositories from RHUI)
+module "rhel9_minion" {
+  source                  = "./modules/minion"
+  count                   = lookup(var.ENVIRONMENT_CONFIGURATION, "rhel9_minion", null) != null ? 1 : 0
+  base_configuration      = module.base.configuration
+  name                    = var.ENVIRONMENT_CONFIGURATION.rhel9_minion.name
+  image                   = "rhel9"
+  server_configuration    = module.server.configuration
+  auto_connect_to_master  = false
+  use_os_released_updates = false
+  ssh_key_path            = "./salt/controller/id_ed25519.pub"
+  provider_settings = {
+    vm_size = "Standard_B2s"
+  }
+}
+
 module "controller" {
   source             = "./modules/controller"
   name               = "controller"
@@ -291,6 +307,7 @@ module "controller" {
 
   sles15sp7_minion_configuration    = length(module.sles15sp7_minion) > 0 ? module.sles15sp7_minion[0].configuration : local.empty_minion_config
   sles15sp7_sshminion_configuration = length(module.sles15sp7_sshminion) > 0 ? module.sles15sp7_sshminion[0].configuration : local.empty_minion_config
+  rhel9_minion_configuration        = length(module.rhel9_minion) > 0 ? module.rhel9_minion[0].configuration : local.empty_minion_config
 }
 
 output "bastion_public_name" {
