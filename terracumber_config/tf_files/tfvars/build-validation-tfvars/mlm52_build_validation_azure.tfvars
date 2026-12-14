@@ -11,4 +11,7 @@ ENVIRONMENT_CONFIGURATION = {
   sles15sp7_sshminion = {
     name = "sles15sp7-sshminion"
   }
+  rhel9_minion = {
+    name = "rhel9-minion"
+  }
 }
