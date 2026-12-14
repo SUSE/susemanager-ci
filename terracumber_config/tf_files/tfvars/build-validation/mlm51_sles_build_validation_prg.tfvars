@@ -84,6 +84,10 @@ ENVIRONMENT_CONFIGURATION = {
     mac  = "aa:b2:92:42:01:1a"
     name = "alma10-minion"
   }
+  openeuler2403_minion = {
+    mac  = "aa:b2:92:42:01:20"
+    name = "openeuler2403-minion"
+  }
   oracle9_minion = {
     mac  = "aa:b2:92:42:01:23"
     name = "oracle9-minion"
@@ -257,6 +261,10 @@ ENVIRONMENT_CONFIGURATION = {
   alma10_sshminion = {
     mac  = "aa:b2:92:42:01:4a"
     name = "alma10-sshminion"
+  }
+  openeuler2403_sshminion = {
+    mac  = "aa:b2:92:42:01:50"
+    name = "openeuler2403-sshminion"
   }
   oracle9_sshminion = {
     mac  = "aa:b2:92:42:01:53"
