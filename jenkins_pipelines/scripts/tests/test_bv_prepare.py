@@ -181,6 +181,19 @@ class TestBvPrepare(BvPrepareCase):
         self.assertEqual(self.gate()["container_registry"], {"5.1": "registry.suse.de/suse/maintenance/46932/suse_sle-15-sp7_update_products_multilinuxmanager51_update_containerfile"})
         self.assertEqual(json.loads((self.out / "gate-5.1.json").read_text())["container_registry"], self.gate()["container_registry"])
 
+    def test_each_version_gets_the_registry_of_its_own_containers_mi(self):
+        row = lambda mi: f"|SLE 15-SP7 and SL Micro|containers|READY|SUSE:Maintenance:{mi}|x|\n"
+        server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51.replace("h2. Other classic", row(46932) + "h2. Other classic")),
+                             jira_issue("MSQA-1062", SUMMARY_52, DESCRIPTION_52 + row(47000))],
+                            ["/Maintenance:/46932/", "/Maintenance:/47000/", "PullRequest:/9672:/SLES", "PullRequest:/9800:/SLES"])
+        result = self.run_job(server, "--jira", "MSQA-1061", "MSQA-1062")
+        self.assertEqual(result.returncode, EXIT_GREEN, result.stdout + result.stderr)
+        r51 = "registry.suse.de/suse/maintenance/46932/suse_sle-15-sp7_update_products_multilinuxmanager51_update_containerfile"
+        r52 = "registry.suse.de/suse/maintenance/47000/suse_sle-15-sp7_update_products_multilinuxmanager52_update_containerfile"
+        self.assertEqual(self.gate()["container_registry"], {"5.1": r51, "5.2": r52})
+        for release, registry in (("5.1", r51), ("5.2", r52)):  # PER_RELEASE: a version's gate file holds its own entry only
+            self.assertEqual(json.loads((self.out / f"gate-{release}.json").read_text())["container_registry"], {release: registry})
+
     def test_gate_warns_when_the_ticket_has_no_containers_mi(self):
         server = self.serve([jira_issue("MSQA-1061", SUMMARY_51, DESCRIPTION_51)], ["/Maintenance:/46932/", "PullRequest:/9672:/SLES"])
         self.assertEqual(self.run_job(server, "--jira", "MSQA-1061", "--releases", "5.1").returncode, EXIT_GREEN)
