@@ -192,6 +192,7 @@ EOF
     post {
         always {
             // Archive JUnit Results
+            archiveArtifacts artifacts: 'results/results.xml', allowEmptyArchive: true
             junit testResults: 'results/results.xml', allowEmptyResults: true
             
             // Publish HTML Report
