@@ -39,12 +39,12 @@ pipeline {
         )
         string(
             name: 'AGENT_MODEL',
-            defaultValue: 'gemini-3.1-flash-lite',
+            defaultValue: 'gemini-3.5-flash-lite',
             description: 'The model to use for the AI agent during testing.'
         )
         string(
             name: 'JUDGE_MODEL',
-            defaultValue: 'gemini-3.1-flash-lite',
+            defaultValue: 'gemini-3.5-flash-lite',
             description: 'The model to use for the AI judge during testing.'
         )
     }
