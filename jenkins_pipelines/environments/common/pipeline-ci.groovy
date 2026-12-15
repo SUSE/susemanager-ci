@@ -8,11 +8,15 @@ def run(params) {
     if (load('jenkins_pipelines/environments/common/helpers/quiet-window.groovy').skipIfQuiet()) { return }
     def safe = load('jenkins_pipelines/environments/common/helpers/safe-step.groovy')
     def scopes = load('jenkins_pipelines/environments/common/helpers/scopes-to-tags.groovy')
+    def rke2 = load('jenkins_pipelines/environments/common/rke2/rke2.groovy')
     ansiColor('xterm') {
         timestamps {
+            // RKE2 jobs (name ending in -RKE2) get their own defaults and stages from rke2/rke2.groovy
+            def isRke2 = rke2.isRke2Job(env.JOB_BASE_NAME)
+            def rke2Defaults = isRke2 ? rke2.defaults() : [:]
             // Capybara configuration
-            def capybara_timeout = params.capybara_timeout == null ? 60 : params.capybara_timeout
-            def default_timeout = params.default_timeout == null ? 500 : params.default_timeout
+            def capybara_timeout = params.capybara_timeout == null ? (rke2Defaults.capybara_timeout ?: 60) : params.capybara_timeout
+            def default_timeout = params.default_timeout == null ? (rke2Defaults.default_timeout ?: 500) : params.default_timeout
 
             env.resultdir = "${WORKSPACE}/results"
             env.resultdirbuild = "${resultdir}/${BUILD_NUMBER}"
@@ -46,7 +50,7 @@ def run(params) {
             def showProductChanges = isNightly && params.show_product_changes
             def previous_commit = null
             def product_commit = null
-            def runtime = env.JOB_BASE_NAME.endsWith('-RKE2') ? 'rke2' : 'podman'
+            def runtime = isRke2 ? 'rke2' : 'podman'
             def mirror_scope = isNightly ? env.JOB_BASE_NAME.split('-acceptance-tests')[0].replaceAll("-dev", "") : null
             def ci_label_map = [
                     '5.1'  : '5.1_ci',
@@ -58,10 +62,10 @@ def run(params) {
             def rrtg_version = isNightly ? env.JOB_BASE_NAME.find(/5\.1|5\.2|Head/)?.toLowerCase() : null
             // 5.2 and head are reported per deployment flavour (podman / rke2)
             if (rrtg_version in ['5.2', 'head']) {
-                rrtg_version += env.JOB_BASE_NAME.endsWith('-RKE2') ? '-rke2' : '-podman'
+                rrtg_version += isRke2 ? '-rke2' : '-podman'
             }
-            if (isNightly && !rrtg_version && env.JOB_BASE_NAME == 'uyuni-master-dev-acceptance-tests-podman') {
-                rrtg_version = 'uyuni-podman'
+            if (isNightly && !rrtg_version && env.JOB_BASE_NAME in ['uyuni-master-dev-acceptance-tests-podman', 'uyuni-master-dev-acceptance-tests-RKE2']) {
+                rrtg_version = "uyuni-${runtime}"
             }
             if (showProductChanges) {
                 // Retrieve the hash commit of the last product built in OBS/IBS and previous job
@@ -106,7 +110,7 @@ def run(params) {
 
             // Inactivity timeout: kills a cucumber run that has stopped producing output entirely.
             def rawIdleTimeout = params.cucumber_idle_timeout?.toString()?.trim()
-            def cucumberIdleTimeoutMinutes = rawIdleTimeout?.isInteger() && rawIdleTimeout.toInteger() > 0 ? rawIdleTimeout.toInteger() : 60
+            def cucumberIdleTimeoutMinutes = rawIdleTimeout?.isInteger() && rawIdleTimeout.toInteger() > 0 ? rawIdleTimeout.toInteger() : (rke2Defaults.idle_timeout_minutes ?: 60)
             def withIdleTimeout = { Closure body ->
                 timeout(activity: true, time: cucumberIdleTimeoutMinutes, unit: 'MINUTES') { body() }
             }
@@ -253,6 +257,11 @@ def run(params) {
                     }
                 }
 
+                // RKE2 only: install RKE2, the server and the proxy. Other jobs leave these stages out instead of showing them skipped.
+                if (isRke2) {
+                    rke2.installStages(params.must_deploy, cucumberCmd, withIdleTimeout)
+                }
+
                 // Reference jobs never show product changes: leave the stage out instead of showing it skipped.
                 if (!isReference) {
                     stage('Product changes') {
@@ -284,13 +293,16 @@ def run(params) {
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
-                stage('Core - Proxy') {
-                    if (runCore) {
-                        withIdleTimeout {
-                            sh cucumberCmd('cucumber:proxy')
+                // RKE2 installs and checks the proxy in 'Install Proxy on RKE2': leave this podman proxy stage out.
+                if (!isRke2) {
+                    stage('Core - Proxy') {
+                        if (runCore) {
+                            withIdleTimeout {
+                                sh cucumberCmd('cucumber:proxy')
+                            }
+                        } else {
+                            Utils.markStageSkippedForConditional(STAGE_NAME)
                         }
-                    } else {
-                        Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
                 stage('Core - Initialize clients') {

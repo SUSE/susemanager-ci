@@ -42,6 +42,8 @@ Each file in this directory is a **job definition** for one BV environment (e.g.
 
 Nightly CI jobs (`manager-5.1-dev-acceptance-tests`, `manager-5.2-dev-acceptance-tests-podman`, `manager-Head-dev-acceptance-tests-podman`, `uyuni-master-dev-acceptance-tests-podman`). Thin wrappers that set `mutableParams.deployment_tfvars` and `nightly = true`, then delegate to `common/pipeline-ci.groovy`. They deploy with the generic `templates/build-validation-single-provider.tf` and a static tfvars file from `terracumber_config/tf_files/tfvars/ci/` (one per job, e.g. `mlm51_ci_prg.tfvars`), cleaned to the `minions_to_run` selection. The 5.1 PRG, 5.2, Head and Uyuni environments include a peripheral server (`server2_containerized`, `prh1`) for the hub stage (`must_run_hub`). The 5.1 SLC (`-BACKUP`) environment has none, so its `must_run_hub` defaults to `false`; keep it off unless a peripheral is added to `mlm51_ci_slc.tfvars` (with its DHCP/DNS entries).
 
+The `*-acceptance-tests-RKE2` jobs (in `environments/ci/<job>`; the Jenkins `flowDefinition` script path must point there) run the same pipeline with `runtime = "rke2"` on `server_containerized`/`proxy_containerized` in their `*_rke2_ci_prg.tfvars` (plus `helm_chart_url`, `helm_chart_name`, `container_registry`); `pipeline-ci.groovy` adds the Install RKE2/Server/Proxy stages for job names ending in `-RKE2`. `must_run_hub` is off by default there: add a `server2_containerized` with `runtime = "rke2"` (and its DHCP/DNS entries) to enable it.
+
 To add or change a CI environment: edit its tfvars (MACs must match the DHCP/DNS entries in the `infrastructure` repo), and keep the job file under `ci/`. Jenkins job paths (`flowDefinition`) live in `jenkins-container/jobs-*.json`.
 
 ### `environments/common/`
@@ -56,7 +58,7 @@ Contains the shared Groovy pipeline scripts reused across multiple jobs:
 | `pipeline-build-validation-cleanup.groovy` | Standalone cleanup pipeline for BV   |
 | `pipeline-personal.groovy`                 | Personal CI pipeline                 |
 | `pipeline-ci.groovy`                       | CI pipeline (tfvars deployment, core, secondary, hub) used by `environments/ci/` and `reference/` |
-| `pipeline.groovy`                          | Legacy testsuite pipeline (remaining CI jobs, e.g. RKE2) |
+| `pipeline.groovy`                          | Legacy testsuite pipeline (remaining CI jobs) |
 | `pipeline-salt-shaker.groovy`              | Salt-shaker pipeline                 |
 
 ## Build Validation pipeline
