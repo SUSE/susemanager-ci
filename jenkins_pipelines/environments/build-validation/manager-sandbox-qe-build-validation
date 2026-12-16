@@ -31,6 +31,7 @@ node('sumaform-cucumber') {
                     'slesforsap161_minion',
                     'salt_migration_minion:selected',
                     'alma8_minion:selected', 'alma8_sshminion:selected', 'alma9_minion:selected', 'alma9_sshminion:selected', 'alma10_minion:selected', 'alma10_sshminion:selected',
+                    'openeuler2403_minion:selected', 'openeuler2403_sshminion:selected',
                     'amazon2023_minion:selected', 'amazon2023_sshminion:selected',
                     'centos7_minion:selected', 'centos7_sshminion:selected',
                     'liberty9_minion:selected', 'liberty9_sshminion:selected', 'liberty10_minion', 'liberty10_sshminion',
