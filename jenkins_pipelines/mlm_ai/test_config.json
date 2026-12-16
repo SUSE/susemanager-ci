@@ -1,0 +1,49 @@
+{
+  "product_name": "Multi Linux Manager (MLM)",
+  "systems": {
+    "proxy": {
+      "id": "1000010000",
+      "name": "mlm-test-ai-proxy.mgr.suse.de",
+      "cpu_model": "AMD EPYC-Genoa Processor"
+    },
+    "build_host": {
+      "id": "1000010003",
+      "name": "mlm-test-ai-build-host.mgr.suse.de",
+      "cpu_model": "AMD EPYC-Genoa Processor"
+    },
+    "deblike_minion": {
+      "id": "1000010002",
+      "name": "mlm-test-ai-deblike-minion.mgr.suse.de",
+      "cpu_model": "AMD EPYC-Genoa Processor"
+    },
+    "rhlike_minion": {
+      "id": "1000010001",
+      "name": "mlm-test-ai-rhlike-minion.mgr.suse.de",
+      "cpu_model": "AMD EPYC-Genoa Processor"
+    },
+    "suse_minion": {
+      "id": "1000010004",
+      "name": "mlm-test-ai-suse-minion.mgr.suse.de",
+      "cpu_model": "AMD EPYC-Genoa Processor"
+    },
+    "suse_ssh_minion": {
+      "id": "1000010005",
+      "name": "mlm-test-ai-suse-sshminion.mgr.suse.de",
+      "cpu_model": "AMD EPYC-Genoa Processor"
+    },
+    "new_system": {
+      "host": "10.145.211.247",
+      "activation_key": "1-DEBLIKE-KEY"
+    }
+  },
+  "activation_keys": {
+    "suse": "1-SUSE-KEY-x86_64",
+    "rhlike": "1-RH-LIKE-KEY",
+    "deblike": "1-DEBLIKE-KEY",
+    "suse_ssh": "1-SUSE-SSH-KEY-x86_64",
+    "suse_ssh_tunnel": "1-SUSE-SSH-TUNNEL-KEY-x86_64",
+    "proxy": "1-PROXY-KEY-x86_64",
+    "build_host": "1-BUILD-HOST-KEY-x86_64",
+    "terminal": "1-TERMINAL-KEY-x86_64"
+  }
+}

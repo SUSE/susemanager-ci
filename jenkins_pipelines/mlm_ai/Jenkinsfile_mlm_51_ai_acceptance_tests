@@ -72,6 +72,10 @@ pipeline {
             steps {
                 echo 'Checking out mcp-server-uyuni...'
                 git url: 'https://github.com/uyuni-project/mcp-server-uyuni.git', branch: params.MCP_SERVER_BRANCH
+                echo 'Checking out susemanager-ci for custom test configuration...'
+                dir('susemanager-ci') {
+                    checkout scm
+                }
             }
         }
 
@@ -87,6 +91,8 @@ pipeline {
 
         stage('Prepare Configuration') {
             steps {
+                echo 'Applying custom test_config.json from susemanager-ci...'
+                sh 'cp susemanager-ci/jenkins_pipelines/mlm_ai/test_config.json test/test_config.json'
                 echo 'Generating environment configuration...'
                 sh '''
                     [ -d .venv ] || mkdir .venv
@@ -185,6 +191,7 @@ EOF
                 echo 'Cleaning up Docker images and local config...'
                 sh "if [ -n \"${dockerTag}\" ]; then docker rmi ${dockerTag} || echo 'Image not found or could not be removed.'; fi"
                 sh "rm -f .venv/config"
+                sh "rm -rf susemanager-ci"
             }
         }
     }
