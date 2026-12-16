@@ -667,6 +667,11 @@ def clientTestingStages(params, muLockSlots, nonMuLockSlots, smokeTestSlots, boo
     def nodesHandler = getNodesHandler(params)
     def bootstrap_repository_status = nodesHandler.BootstrapRepositoryStatus
     def required_custom_channel_status = nodesHandler.CustomChannelStatus
+    // Run set of the transactional systems tests, by node. The regression one needs a node that is not migrated.
+    def transactionalRunSets = [
+        'slmicro62_minion': 'build_validation_slmicro62_minion_transactional',
+        'sles15sp6_sshminion': 'build_validation_sles15sp6_sshminion_transactional_regression'
+    ]
     // Construct a stage list for each node.
     nodesHandler.nodeList.each { node ->
         tests["${node}"] = {
@@ -839,6 +844,19 @@ def clientTestingStages(params, muLockSlots, nonMuLockSlots, smokeTestSlots, boo
                     }
                 } else if (isNewJenkins) {
                     Utils.markStageSkippedForConditional(STAGE_NAME)
+                }
+            }
+            // The transactional systems features reboot the minion a lot, so they get their own stage and a 3 hours wall.
+            // They run before the migration stage, which migrates slmicro62_minion away from SL Micro.
+            def transactionalRunSet = transactionalRunSets[node]
+            if (params.must_run_transactional_tests && transactionalRunSet) {
+                stage("Run Transactional Systems Tests ${node}") {
+                    def res_transactional_tests = runCucumberRakeTarget("cucumber:${transactionalRunSet}", true, temporaryList, null, 10800)
+                    echoHtmlReportPath(transactionalRunSet)
+                    echo "Transactional systems tests status code: ${res_transactional_tests}"
+                    if (res_transactional_tests != 0) {
+                        error("Run Transactional Systems tests failed with status code: ${res_transactional_tests}")
+                    }
                 }
             }
         }
