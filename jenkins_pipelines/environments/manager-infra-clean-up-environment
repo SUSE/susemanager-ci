@@ -6,6 +6,7 @@ node('sumaform-cucumber') {
         disableConcurrentBuilds(),
         parameters([
             choice(name: 'hypervisor', choices: [
+                'none',
                 'suma-01.mgr.suse.de',
                 'suma-02.mgr.suse.de',
                 'suma-03.mgr.suse.de',
@@ -24,6 +25,7 @@ node('sumaform-cucumber') {
                 'screwdriver.mgr.slc1.suse.org'
             ], description: 'The hypervisor where the environment runs'),
             choice(name: 'environment', choices: [
+                'none',
                 'mlm-ci-51-',
                 'mlm-ci-52-podman-',
                 'mlm-ci-52-rke2-',
@@ -52,7 +54,8 @@ node('sumaform-cucumber') {
                 'mlm-ci-52-hubtesting-',
                 'mlm-su-52-micro-',
                 'mlm-su-52-sles-',
-                'mlm-bv-sandbox-'
+                'mlm-bv-sandbox-',
+                'maxime-'
             ], description: 'The prefix of the environment'),
             choice(name: 'job', choices: [
                 'none',
@@ -84,7 +87,8 @@ node('sumaform-cucumber') {
                 'manager-5.2-qe-mi-validation-bci',
                 'manager-5.2-qe-mi-validation-mgrtools',
                 'manager-head-qe-build-validation',
-                'manager-sandbox-qe-build-validation'
+                'manager-sandbox-qe-build-validation',
+                'maxime-personal-ci'
             ], description: 'Job whose workspace is deleted on the worker (none to skip). Folder jobs must be deleted by hand'),
         ])
     ])
