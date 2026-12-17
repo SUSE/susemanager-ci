@@ -88,7 +88,7 @@ node('sumaform-cucumber') {
                 'manager-5.2-qe-mi-validation-mgrtools',
                 'manager-head-qe-build-validation',
                 'manager-sandbox-qe-build-validation',
-                'maxime-personal-ci'
+                'maxime-personal-pipeline'
             ], description: 'Job whose workspace is deleted on the worker (none to skip). Folder jobs must be deleted by hand'),
         ])
     ])
