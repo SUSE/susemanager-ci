@@ -197,8 +197,22 @@ class TfvarsGenerator:
             return [self._normalize_hcl_value(item) for item in value]
         return value
 
-    def merge_files(self, file_paths):
-        """Merges additional .tfvars files into the data."""
+    def _deep_merge(self, base, over, skip_unknown=False):
+        """Merges the dict `over` into `base`: dicts recursively, any other value replaced.
+
+        skip_unknown: a dict entry of `over` missing from `base` is ignored instead of added, so one overlay
+        can list resources (e.g. both sles and tumbleweed minions) that only some versions define.
+        """
+        for k, v in over.items():
+            if isinstance(v, dict) and isinstance(base.get(k), dict):
+                self._deep_merge(base[k], v)
+            elif skip_unknown and isinstance(v, dict) and k not in base:
+                logger.info(f"Overlay entry {k} skipped: not in the base config")
+            else:
+                base[k] = v
+
+    def merge_files(self, file_paths, deep=False):
+        """Merges additional .tfvars files into the data. deep: dict values are merged key by key (personal overlays)."""
         for file_path in file_paths:
             if not file_path: continue
             logger.info(f"Merging external file: {file_path}")
@@ -212,7 +226,9 @@ class TfvarsGenerator:
                         if isinstance(value, list) and len(value) == 1 and isinstance(value[0], dict):
                             value = value[0]
                         value = self._normalize_hcl_value(value)
-                        if key == 'ENVIRONMENT_CONFIGURATION' and key in self.data:
+                        if deep and isinstance(value, dict) and isinstance(self.data.get(key), dict):
+                            self._deep_merge(self.data[key], value, skip_unknown=(key == 'ENVIRONMENT_CONFIGURATION'))
+                        elif key == 'ENVIRONMENT_CONFIGURATION' and key in self.data:
                             self.data[key].update(value)
                         else:
                             self.data[key] = value
@@ -266,6 +282,7 @@ if __name__ == "__main__":
     parser.add_argument("--product-version")
     parser.add_argument("--base-os")
     parser.add_argument("--merge-files", nargs='*', default=[], help="Files to merge (Scenario Classic BV)")
+    parser.add_argument("--deep-merge", action='store_true', help="Merge dict values of --merge-files key by key, later files overriding single fields")
     parser.add_argument("--inject", action='append', help="KEY=VALUE")
     parser.add_argument("--custom-repositories-json", default="", help="JSON file defining additional repositories")
 
@@ -303,7 +320,7 @@ if __name__ == "__main__":
 
     # MERGE FILES (e.g. location.tfvars)
     if args.merge_files:
-        gen.merge_files(args.merge_files)
+        gen.merge_files(args.merge_files, deep=args.deep_merge)
 
     # INJECT VARIABLES
     vars_to_inject = {}

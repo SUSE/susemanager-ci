@@ -5,37 +5,36 @@ node('sumaform-cucumber') {
         buildDiscarder(logRotator(numToKeepStr: '15', artifactNumToKeepStr: '5')),
         disableConcurrentBuilds(),
         parameters([
-            string(name: 'cucumber_gitrepo', defaultValue: 'https://github.com/uyuni-project/uyuni.git', description: 'Testsuite Git Repository'),
-            string(name: 'cucumber_ref', defaultValue: 'master', description: 'Branch prepared for the MU tested'),
+            choice(name: 'version', choices: ['5.2', '5.1', 'head', 'uyuni'], description: 'Product version: sets testsuite branch, product version, base OS (5.1 slmicro61o, 5.2/head slmicro62o, uyuni tumbleweedo), registry, tfvars and minions'),
+            choice(name: 'runtime', choices: ['podman', 'rke2'], description: 'Server and proxy runtime (5.1 has podman only)'),
+            string(name: 'container_registry', defaultValue: '', description: 'Server and Proxy container registry. Empty: default of the version (RKE2: from the tfvars)'),
+            string(name: 'cucumber_gitrepo', defaultValue: '', description: 'Testsuite Git Repository. Empty: default of the version'),
+            string(name: 'cucumber_ref', defaultValue: '', description: 'Testsuite Git reference. Empty: default of the version'),
+            string(name: 'product_version', defaultValue: '', description: 'Server product version. Empty: default of the version'),
             string(name: 'sumaform_gitrepo', defaultValue: 'https://github.com/uyuni-project/sumaform.git', description: 'Sumaform Git Repository'),
             string(name: 'sumaform_ref', defaultValue: 'master', description: 'Sumaform Git reference (branch, tag...)'),
             string(name: 'terracumber_gitrepo', defaultValue: 'https://github.com/uyuni-project/terracumber.git', description: 'Terracumber Git Repository'),
             string(name: 'terracumber_ref', defaultValue: 'master', description: 'Terracumber Git ref (branch, tag...)'),
-            string(name: 'product_version', defaultValue: '5.1-released', description: 'Server product version'),
-            choice(name: 'base_os', choices: ['slmicro62o','slmicro61o', 'sles15sp7o', 'slemicro55o', 'sles15sp6o'], description: 'Server and Proxy base OS'),
-            string(name: 'container_registry', defaultValue: 'registry.suse.de/suse/sle-15-sp7/update/products/multilinuxmanager51/totest/containerfile', description: 'Server and Proxy container registry'),
-            activeChoice(name: 'minions_to_run', description: 'Node list to run during CI', choiceType: 'PT_CHECKBOX', script: [$class: 'GroovyScript', script: [$class: 'SecureGroovyScript', sandbox: true, script: """
-                return [
-                    'sles15sp7_minion:selected', 'sles15sp7_sshminion:selected',
-                    'rocky10_minion:selected', 'ubuntu2404_minion:selected'
-                ]
-            """.stripIndent()], fallbackScript: [$class: 'SecureGroovyScript', sandbox: true, script: "return ['error_loading_minions']"]]),
+            string(name: 'minions_to_run', defaultValue: '', description: 'Comma separated nodes to deploy (sles15sp7_minion, sles15sp7_sshminion, tumbleweed_minion, tumbleweed_sshminion, rocky10_minion, ubuntu2404_minion, sles15sp7_buildhost). Empty: default of the version'),
             booleanParam(name: 'must_deploy', defaultValue: true, description: 'Deploy'),
             booleanParam(name: 'must_run_core', defaultValue: true, description: 'Run Core stages (setup, reposync, proxy, init clients)'),
             booleanParam(name: 'must_run_secondary', defaultValue: true, description: 'Run Secondary features'),
             booleanParam(name: 'must_run_hub', defaultValue: true, description: 'Run hub_testing stage'),
             string(name: 'functional_scopes', defaultValue: '', description: 'Optional cucumber TAGS to narrow the secondary run (comma separated, @ optional)'),
-            ])
+        ])
     ])
 
     stage('Checkout pipeline') {
         checkout scm
     }
     def mutableParams = [:] + params
-    mutableParams.deployment_tfvars = 'susemanager-ci/terracumber_config/tf_files/tfvars/ci/mlm52_maxime_personal.tfvars'
+    def profile = load 'jenkins_pipelines/environments/common/helpers/personal-profile.groovy'
+    mutableParams << profile.resolve(params, 'maxime')
     mutableParams.mode = 'ci'
     mutableParams.capybara_timeout = 10
     mutableParams.default_timeout = 250
-    def pipeline = load "jenkins_pipelines/environments/common/pipeline-ci.groovy"
-    pipeline.run(mutableParams)
+    timeout(activity: false, time: 18, unit: 'HOURS') {
+        def pipeline = load 'jenkins_pipelines/environments/common/pipeline-ci.groovy'
+        pipeline.run(mutableParams)
+    }
 }

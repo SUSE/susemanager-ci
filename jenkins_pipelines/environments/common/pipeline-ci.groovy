@@ -12,7 +12,7 @@ def run(params) {
     ansiColor('xterm') {
         timestamps {
             // RKE2 jobs (name ending in -RKE2) get their own defaults and stages from rke2/rke2.groovy
-            def isRke2 = rke2.isRke2Job(env.JOB_BASE_NAME)
+            def isRke2 = rke2.isRke2Job(env.JOB_BASE_NAME, params.runtime)
             def rke2Defaults = isRke2 ? rke2.defaults() : [:]
             // Capybara configuration
             def capybara_timeout = params.capybara_timeout == null ? (rke2Defaults.capybara_timeout ?: 60) : params.capybara_timeout
@@ -218,7 +218,9 @@ def run(params) {
                             def scenarioArgs = ""
                             if (params.get('deployment_tfvars')) {
                                 def minionsToKeep = params.minions_to_run.split(/,\s*/).join(' ')
-                                scenarioArgs += " --merge-files \"${params.deployment_tfvars}\" \"${locationFile}\""
+                                // Personal jobs: an overlay (MACs, hypervisor) deep-merged over the version tfvars
+                                def overlay = params.overlay_tfvars ? " \"${params.overlay_tfvars}\"" : ""
+                                scenarioArgs += " --merge-files \"${params.deployment_tfvars}\"${overlay} \"${locationFile}\"${overlay ? ' --deep-merge' : ''}"
                                 scenarioArgs += " --clean --keep-resources ${minionsToKeep}"
                             } else {
                                 error "No deployment_tfvars specified"

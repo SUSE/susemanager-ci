@@ -434,6 +434,27 @@ class TestMergeFiles(TmpDirCase):
         super().setUp()
         self.gen = prepare_tfvars.TfvarsGenerator()
 
+    def test_deep_merge_overrides_single_fields_and_skips_unknown_resources(self):
+        base = self.write("base.tfvars", '''
+ENVIRONMENT_CONFIGURATION = {
+  server = { mac = "aa", memory = 1 }
+  name_prefix = "nightly-"
+}
+BASE_CONFIGURATIONS = { base_core = { pool = "ssd", images = ["x"] } }
+''')
+        overlay = self.write("overlay.tfvars", '''
+ENVIRONMENT_CONFIGURATION = {
+  server = { mac = "bb" }
+  other_minion = { mac = "cc" }
+  name_prefix = "me-"
+}
+BASE_CONFIGURATIONS = { base_core = { pool = "mine" } }
+''')
+        self.gen.merge_files([base, overlay], deep=True)
+        self.assertEqual(self.gen.data['ENVIRONMENT_CONFIGURATION'],
+                         {'server': {'mac': 'bb', 'memory': 1}, 'name_prefix': 'me-'})
+        self.assertEqual(self.gen.data['BASE_CONFIGURATIONS'], {'base_core': {'pool': 'mine', 'images': ['x']}})
+
     def test_scalars_maps_and_lists_from_real_hcl(self):
         path = self.write("a.tfvars", '''
 # comment
