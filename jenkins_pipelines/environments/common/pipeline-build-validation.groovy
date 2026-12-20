@@ -33,6 +33,13 @@ def run(params) {
             GString junit_resultdir = "results/${BUILD_NUMBER}/results_junit"
             env.exports = "export BUILD_NUMBER=${BUILD_NUMBER}; export BUILD_VALIDATION=true; export CAPYBARA_TIMEOUT=${capybara_timeout}; export DEFAULT_TIMEOUT=${default_timeout}; export CUCUMBER_PUBLISH_QUIET=true;"
             if (params.must_run_upgrade) {
+                // Fail before provisioning when the upgrade target is incomplete, instead of after deploy and client preparation
+                def upgradeParams = ['upgrade_server_container_registry', 'upgrade_server_container_tag', 'upgrade_proxy_container_registry',
+                                     'upgrade_proxy_container_tag', 'upgrade_image_subpath', 'upgrade_server_tools_repo', 'upgrade_proxy_tools_repo']
+                def missingUpgradeParams = upgradeParams.findAll { !params[it]?.toString()?.trim() }
+                if (missingUpgradeParams) {
+                    error("must_run_upgrade is set but these parameters are empty: ${missingUpgradeParams.join(', ')}")
+                }
                 // Target of the upgrade stages, read by the upgrade features on the controller. Values are escaped for the controller shell
                 env.exports += " export UPGRADE_SERVER_REGISTRY=${shQuote(params.upgrade_server_container_registry ?: '')};"
                 env.exports += " export UPGRADE_SERVER_TAG=${shQuote(params.upgrade_server_container_tag ?: '')};"
@@ -463,8 +470,10 @@ def run(params) {
                             clientTestingStages(params, muLockSlots, nonMuLockSlots, smokeTestSlots, bootstrapRepoSlots, isNewJenkins, 'prepare')
                         }
                     } catch (Exception ex) {
-                        println('ERROR: one or more clients have failed before the upgrade')
+                        println('ERROR: one or more clients have failed before the upgrade, the upgrade stages are not run')
                         client_stage_result_fail = true
+                        // Do not upgrade the released baseline without a bootstrapped client; the finally block still collects the results
+                        throw ex
                     }
                 }
                 // Upgrade (must_run_upgrade): clients are bootstrapped before it, smoke tests and migration run after it
