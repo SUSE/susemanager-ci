@@ -18,9 +18,6 @@ node('sumaform-cucumber') {
                     'sles15sp7_minion:selected'
                 ]
             """.stripIndent()], fallbackScript: [$class: 'SecureGroovyScript', sandbox: true, script: "return ['error_loading_minions']"]]),
-            string(name: 'server_container_registry', defaultValue: 'registry.suse.de/suse/containers/suse-multilinuxmanager/5.2/containers', description: 'Server container registry'),
-            string(name: 'proxy_container_registry', defaultValue: 'registry.suse.de/suse/containers/suse-multilinuxmanager/5.2/containers', description: 'Proxy container registry'),
-            string(name: 'server_container_image', defaultValue: '', description: 'Server container image'),
             booleanParam(name: 'must_run_upgrade', defaultValue: true, description: 'Bootstrap clients, upgrade uyuni-tools, server and proxy to the upgrade_* target, then run smoke tests'),
             string(name: 'upgrade_server_container_registry', defaultValue: '', description: 'Upgrade target: server registry host and path prefix, without image name'),
             string(name: 'upgrade_server_container_tag', defaultValue: '', description: 'Upgrade target: server image tag'),
@@ -51,6 +48,10 @@ node('sumaform-cucumber') {
         checkout scm
     }
     def mutableParams = [:] + params
+    // The upgrade starts from the released images: no parameter to point the deployment at a maintenance candidate
+    mutableParams.server_container_registry = "registry.suse.de/suse/containers/suse-multilinuxmanager/5.2/containers"
+    mutableParams.proxy_container_registry = "registry.suse.de/suse/containers/suse-multilinuxmanager/5.2/containers"
+    mutableParams.server_container_image = ""
     mutableParams.sumaform_backend = "libvirt"
     mutableParams.bin_path = "/usr/bin/tofu"
     mutableParams.bin_plugins_path = "/usr/bin"
