@@ -34,11 +34,8 @@ def run(params) {
             env.exports = "export BUILD_NUMBER=${BUILD_NUMBER}; export BUILD_VALIDATION=true; export CAPYBARA_TIMEOUT=${capybara_timeout}; export DEFAULT_TIMEOUT=${default_timeout}; export CUCUMBER_PUBLISH_QUIET=true;"
             if (params.must_run_upgrade) {
                 // Fail before provisioning when the upgrade target is incomplete, instead of after deploy and client preparation
-                def upgradeParams = ['upgrade_server_container_registry', 'upgrade_server_container_tag', 'upgrade_proxy_container_registry',
-                                     'upgrade_proxy_container_tag', 'upgrade_image_subpath', 'upgrade_server_tools_repo', 'upgrade_proxy_tools_repo']
-                def missingUpgradeParams = upgradeParams.findAll { !params[it]?.toString()?.trim() }
-                if (missingUpgradeParams) {
-                    error("must_run_upgrade is set but these parameters are empty: ${missingUpgradeParams.join(', ')}")
+                if (!params.upgrade_container_registry?.trim()) {
+                    error('must_run_upgrade is set but upgrade_container_registry is empty')
                 }
                 // The run must go from the released baseline to the target, through a client bootstrapped before and smoke-tested after
                 def upgradeRequired = ['must_deploy', 'enable_proxy_stages', 'enable_client_stages', 'must_boot_node', 'must_run_tests']
@@ -47,13 +44,13 @@ def run(params) {
                     error("must_run_upgrade needs these parameters enabled: ${upgradeDisabled.join(', ')}")
                 }
                 // Target of the upgrade stages, read by the upgrade features on the controller. Values are escaped for the controller shell
-                env.exports += " export UPGRADE_SERVER_REGISTRY=${shQuote(params.upgrade_server_container_registry ?: '')};"
-                env.exports += " export UPGRADE_SERVER_TAG=${shQuote(params.upgrade_server_container_tag ?: '')};"
-                env.exports += " export UPGRADE_PROXY_REGISTRY=${shQuote(params.upgrade_proxy_container_registry ?: '')};"
-                env.exports += " export UPGRADE_PROXY_TAG=${shQuote(params.upgrade_proxy_container_tag ?: '')};"
+                // Server and proxy share registry and tag. The tools repositories are added once custom_repositories.json is known
+                def upgradeTag = params.upgrade_container_tag?.trim() ?: 'latest'
+                env.exports += " export UPGRADE_SERVER_REGISTRY=${shQuote(params.upgrade_container_registry.trim())};"
+                env.exports += " export UPGRADE_PROXY_REGISTRY=${shQuote(params.upgrade_container_registry.trim())};"
+                env.exports += " export UPGRADE_SERVER_TAG=${shQuote(upgradeTag)};"
+                env.exports += " export UPGRADE_PROXY_TAG=${shQuote(upgradeTag)};"
                 env.exports += " export UPGRADE_IMAGE_SUBPATH=${shQuote(params.upgrade_image_subpath ?: '')};"
-                env.exports += " export UPGRADE_SERVER_TOOLS_REPO=${shQuote(params.upgrade_server_tools_repo ?: '')};"
-                env.exports += " export UPGRADE_PROXY_TOOLS_REPO=${shQuote(params.upgrade_proxy_tools_repo ?: '')};"
             }
             String tfVariablesFile = 'susemanager-ci/terracumber_config/tf_files/variables/build-validation-variables.tf'
             String tfRefEnvironmentFile = 'susemanager-ci/terracumber_config/tf_files/personal/environment.tfvars'
@@ -202,12 +199,20 @@ def run(params) {
                                 }
                             }
                             // Upgrade run: the server and proxy patch repositories must not be present at deploy, otherwise
-                            // provisioning (combustion, pkg.latest) already installs the patched tools. They are added at the
-                            // upgrade stage from upgrade_server_tools_repo / upgrade_proxy_tools_repo. Client sections stay.
+                            // provisioning (combustion, pkg.latest) already installs the patched tools. Their first Server/Proxy
+                            // repository is kept as the upgrade tools repository, added at the upgrade stage. Client sections stay.
                             // prepare_tfvars.py custom_repos_to_tfvars() reads the split keys and falls back to the flat server/proxy keys: strip all six.
-                            if (params.must_run_upgrade && fileExists('custom_repositories.json')) {
-                                def customRepos = readJSON(file: 'custom_repositories.json')
-                                ['server', 'proxy', 'server_transactional', 'server_non_transactional', 'proxy_transactional', 'proxy_non_transactional'].each { customRepos.remove(it) }
+                            if (params.must_run_upgrade) {
+                                def customRepos = fileExists('custom_repositories.json') ? readJSON(file: 'custom_repositories.json') : [:]
+                                ['server', 'proxy'].each { host ->
+                                    def keys = [host, "${host}_transactional".toString(), "${host}_non_transactional".toString()]
+                                    def url = keys.findResults { customRepos[it]?.values() }.flatten().find { it ==~ "(?i).*[-_/]${host}[-_].*" }
+                                    if (!url) {
+                                        error("must_run_upgrade needs a ${host} repository in custom_repositories (${keys.join(', ')}) for the new tools")
+                                    }
+                                    env.exports += " export UPGRADE_${host.toUpperCase()}_TOOLS_REPO=${shQuote(url)};"
+                                    keys.each { customRepos.remove(it) }
+                                }
                                 writeJSON(file: 'custom_repositories.json', json: customRepos)
                             }
 
