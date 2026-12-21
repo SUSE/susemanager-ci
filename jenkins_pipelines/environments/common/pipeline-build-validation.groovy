@@ -40,6 +40,12 @@ def run(params) {
                 if (missingUpgradeParams) {
                     error("must_run_upgrade is set but these parameters are empty: ${missingUpgradeParams.join(', ')}")
                 }
+                // The run must go from the released baseline to the target, through a client bootstrapped before and smoke-tested after
+                def upgradeRequired = ['must_deploy', 'enable_client_stages', 'must_boot_node', 'must_run_tests']
+                def upgradeDisabled = upgradeRequired.findAll { !params[it] }
+                if (upgradeDisabled) {
+                    error("must_run_upgrade needs these parameters enabled: ${upgradeDisabled.join(', ')}")
+                }
                 // Target of the upgrade stages, read by the upgrade features on the controller. Values are escaped for the controller shell
                 env.exports += " export UPGRADE_SERVER_REGISTRY=${shQuote(params.upgrade_server_container_registry ?: '')};"
                 env.exports += " export UPGRADE_SERVER_TAG=${shQuote(params.upgrade_server_container_tag ?: '')};"
@@ -749,6 +755,10 @@ def clientTestingStages(params, muLockSlots, nonMuLockSlots, smokeTestSlots, boo
 
     //Get minion list from tofu state list command
     def nodesHandler = getNodesHandler(params)
+    if (params.must_run_upgrade && nodesHandler.nodeList.isEmpty()) {
+        // parallel with no branches succeeds: without a deployed client the upgrade would not be validated
+        error('must_run_upgrade needs at least one deployed client to bootstrap and smoke-test, none of the selected minions is deployed')
+    }
     def bootstrap_repository_status = nodesHandler.BootstrapRepositoryStatus
     def required_custom_channel_status = nodesHandler.CustomChannelStatus
     // Construct a stage list for each node.
