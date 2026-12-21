@@ -181,6 +181,24 @@ test('stage-status: planning again forgets the previous plan') {
     assert ctx.fake.writes.last().json.stages*.name == ['Z']
 }
 
+test('stage-status: the plan is written at once, so a build that dies before its first stage leaves a trace') {
+    def ctx = newStages()
+    assert ctx.fake.writes.size() == 1
+    assert ctx.fake.writes.last().json.stages*.status == ['pending', 'pending', 'pending']
+}
+
+test('stage-status: an interruption while writing goes on, and the body of the stage does not run') {
+    def ctx = load('stage-status.groovy', [writeJSON: { Map m -> throw interrupted('Aborted by someone') }])
+    raised { ctx.helper.plan('/results/7/stage_status.json', ['A': 'task_a']) }   // the plan itself is cut too
+    ctx.fake.writeJSON = { Map m -> }
+    ctx.helper.plan('/results/7/stage_status.json', ['A': 'task_a'])
+    def ran = false
+    ctx.fake.writeJSON = { Map m -> throw interrupted('Aborted by someone') }
+    assert raised { ctx.helper.run('A') { ran = true } } instanceof FlowInterruptedException
+    assert !ran
+    assert raised { ctx.helper.settle() } instanceof FlowInterruptedException
+}
+
 test('stage-status: nothing is written before a plan') {
     def ctx = load('stage-status.groovy')
     ctx.helper.settle()
