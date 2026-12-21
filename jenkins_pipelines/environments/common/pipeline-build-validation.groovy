@@ -32,6 +32,26 @@ def run(params) {
             // The junit plugin doesn't affect full paths
             GString junit_resultdir = "results/${BUILD_NUMBER}/results_junit"
             env.exports = "export BUILD_NUMBER=${BUILD_NUMBER}; export BUILD_VALIDATION=true; export CAPYBARA_TIMEOUT=${capybara_timeout}; export DEFAULT_TIMEOUT=${default_timeout}; export CUCUMBER_PUBLISH_QUIET=true;"
+            if (params.must_run_upgrade) {
+                // Fail before provisioning when the upgrade target is incomplete, instead of after deploy and client preparation
+                if (!params.upgrade_container_registry?.trim()) {
+                    error('must_run_upgrade is set but upgrade_container_registry is empty')
+                }
+                // The run must go from the released baseline to the target, through a client bootstrapped before and smoke-tested after
+                def upgradeRequired = ['must_deploy', 'enable_proxy_stages', 'enable_client_stages', 'must_boot_node', 'must_run_tests']
+                def upgradeDisabled = upgradeRequired.findAll { !params[it] }
+                if (upgradeDisabled) {
+                    error("must_run_upgrade needs these parameters enabled: ${upgradeDisabled.join(', ')}")
+                }
+                // Target of the upgrade stages, read by the upgrade features on the controller. Values are escaped for the controller shell
+                // Server and proxy share registry and tag. The tools repositories are added once custom_repositories.json is known
+                def upgradeTag = params.upgrade_container_tag?.trim() ?: 'latest'
+                env.exports += " export UPGRADE_SERVER_REGISTRY=${shQuote(params.upgrade_container_registry.trim())};"
+                env.exports += " export UPGRADE_PROXY_REGISTRY=${shQuote(params.upgrade_container_registry.trim())};"
+                env.exports += " export UPGRADE_SERVER_TAG=${shQuote(upgradeTag)};"
+                env.exports += " export UPGRADE_PROXY_TAG=${shQuote(upgradeTag)};"
+                env.exports += " export UPGRADE_IMAGE_SUBPATH=${shQuote(params.upgrade_image_subpath ?: '')};"
+            }
             String tfVariablesFile = 'susemanager-ci/terracumber_config/tf_files/variables/build-validation-variables.tf'
             String tfRefEnvironmentFile = 'susemanager-ci/terracumber_config/tf_files/personal/environment.tfvars'
 
@@ -177,6 +197,23 @@ def run(params) {
                                         error("MI IDs (${params.mi_ids}) passed by parameter are wrong (or already released)")
                                     }
                                 }
+                            }
+                            // Upgrade run: the server and proxy patch repositories must not be present at deploy, otherwise
+                            // provisioning (combustion, pkg.latest) already installs the patched tools. Their first Server/Proxy
+                            // repository is kept as the upgrade tools repository, added at the upgrade stage. Client sections stay.
+                            // prepare_tfvars.py custom_repos_to_tfvars() reads the split keys and falls back to the flat server/proxy keys: strip all six.
+                            if (params.must_run_upgrade) {
+                                def customRepos = fileExists('custom_repositories.json') ? readJSON(file: 'custom_repositories.json') : [:]
+                                ['server', 'proxy'].each { host ->
+                                    def keys = [host, "${host}_transactional".toString(), "${host}_non_transactional".toString()]
+                                    def url = keys.findResults { customRepos[it]?.values() }.flatten().find { it ==~ "(?i).*[-_/]${host}[-_].*" }
+                                    if (!url) {
+                                        error("must_run_upgrade needs a ${host} repository in custom_repositories (${keys.join(', ')}) for the new tools")
+                                    }
+                                    env.exports += " export UPGRADE_${host.toUpperCase()}_TOOLS_REPO=${shQuote(url)};"
+                                    keys.each { customRepos.remove(it) }
+                                }
+                                writeJSON(file: 'custom_repositories.json', json: customRepos)
                             }
 
                             def locationFile = "susemanager-ci/terracumber_config/tf_files/tfvars/location.tfvars"
@@ -437,12 +474,54 @@ def run(params) {
                 }
                 /** Monitoring stages end **/
 
+                // With the upgrade, bootstrap the clients first and run the smoke tests after the upgrade
+                if (params.must_run_upgrade && params.enable_client_stages) {
+                    try {
+                        stage('Clients stages before upgrade') {
+                            clientTestingStages(params, muLockSlots, nonMuLockSlots, smokeTestSlots, bootstrapRepoSlots, isNewJenkins, 'prepare')
+                        }
+                    } catch (Exception ex) {
+                        println('ERROR: one or more clients have failed before the upgrade, the upgrade stages are not run')
+                        client_stage_result_fail = true
+                        // Do not upgrade the released baseline without a bootstrapped client; the finally block still collects the results
+                        throw ex
+                    }
+                }
+                // Upgrade (must_run_upgrade): clients are bootstrapped before it, smoke tests and migration run after it
+                stage('Upgrade uyuni-tools') {
+                    if (params.must_run_upgrade) {
+                        def res_upgrade_tools = runCucumberRakeTarget('cucumber:build_validation_upgrade_tools', true)
+                        echo "Upgrade uyuni-tools status code: ${res_upgrade_tools}"
+                        sh "exit ${res_upgrade_tools}"
+                    } else if (isNewJenkins) {
+                        Utils.markStageSkippedForConditional(STAGE_NAME)
+                    }
+                }
+                stage('Upgrade server') {
+                    if (params.must_run_upgrade) {
+                        def res_upgrade_server = runCucumberRakeTarget('cucumber:build_validation_upgrade_server', true)
+                        echo "Upgrade server status code: ${res_upgrade_server}"
+                        sh "exit ${res_upgrade_server}"
+                    } else if (isNewJenkins) {
+                        Utils.markStageSkippedForConditional(STAGE_NAME)
+                    }
+                }
+                stage('Upgrade proxy') {
+                    if (params.must_run_upgrade) {
+                        def res_upgrade_proxy = runCucumberRakeTarget('cucumber:build_validation_upgrade_proxy', true)
+                        echo "Upgrade proxy status code: ${res_upgrade_proxy}"
+                        sh "exit ${res_upgrade_proxy}"
+                    } else if (isNewJenkins) {
+                        Utils.markStageSkippedForConditional(STAGE_NAME)
+                    }
+                }
+
                 /** Clients stages begin **/
                 if (params.enable_client_stages) {
                     // Call the minion testing.
                     try {
                         stage('Clients stages') {
-                            clientTestingStages(params, muLockSlots, nonMuLockSlots, smokeTestSlots, bootstrapRepoSlots, isNewJenkins)
+                            clientTestingStages(params, muLockSlots, nonMuLockSlots, smokeTestSlots, bootstrapRepoSlots, isNewJenkins, params.must_run_upgrade ? 'smoke' : 'all')
                         }
                     } catch (Exception ex) {
                         println('ERROR: one or more clients have failed')
@@ -607,6 +686,16 @@ def withIdleTimeout(Closure body) {
     withIdleTimeoutOf(cucumberIdleTimeoutMinutes, body)
 }
 
+// Escape single quotes so the value can sit inside a single-quoted shell argument
+def shEscape(String value) {
+    return value.replace("'", "'\\''")
+}
+
+// Single-quote a value for a POSIX shell
+def shQuote(String value) {
+    return "'" + shEscape(value) + "'"
+}
+
 /**
  * Executes a rake command inside the terracumber cucumber step.
  * @param rake_target The full rake target string (e.g., 'cucumber:build_validation_core').
@@ -632,7 +721,7 @@ def runCucumberRakeTarget(String rake_target, boolean return_status = false, dis
         ${wall_prefix}./terracumber-cli ${common_params} \\
             --logfile ${resultdirbuild}/testsuite.log \\
             --runstep cucumber \\
-            --cucumber-cmd '${unset_vars}${env.exports} cd /root/spacewalk/testsuite; rake ${rake_target}'
+            --cucumber-cmd '${unset_vars}${shEscape(env.exports)} cd /root/spacewalk/testsuite; rake ${rake_target}'
     """
 
     // Remove leading/trailing whitespace and execute
@@ -655,7 +744,13 @@ def runCucumberRakeTarget(String rake_target, boolean return_status = false, dis
 
 // Develop a function that outlines the various stages of a minion.
 // These stages will be executed concurrently.
-def clientTestingStages(params, muLockSlots, nonMuLockSlots, smokeTestSlots, bootstrapRepoSlots, isNewJenkins) {
+// phase: 'all' (default), 'prepare' (everything but the smoke tests) or 'smoke' (only the smoke tests), used around the upgrade.
+def clientTestingStages(params, muLockSlots, nonMuLockSlots, smokeTestSlots, bootstrapRepoSlots, isNewJenkins, String phase = 'all') {
+    if (phase == 'smoke') {
+        params = params + [must_add_MU_repositories: false, must_add_non_MU_repositories: false, must_add_keys: false, must_create_bootstrap_repos: false, must_boot_node: false]
+    } else if (phase == 'prepare') {
+        params = params + [must_run_tests: false]
+    }
 
     // Implement a hash map to store the various stages of nodes.
     def tests = [:]
@@ -665,6 +760,10 @@ def clientTestingStages(params, muLockSlots, nonMuLockSlots, smokeTestSlots, boo
 
     //Get minion list from tofu state list command
     def nodesHandler = getNodesHandler(params)
+    if (params.must_run_upgrade && nodesHandler.nodeList.isEmpty()) {
+        // parallel with no branches succeeds: without a deployed client the upgrade would not be validated
+        error('must_run_upgrade needs at least one deployed client to bootstrap and smoke-test, none of the selected minions is deployed')
+    }
     def bootstrap_repository_status = nodesHandler.BootstrapRepositoryStatus
     def required_custom_channel_status = nodesHandler.CustomChannelStatus
     // Construct a stage list for each node.
@@ -810,7 +909,7 @@ def clientTestingStages(params, muLockSlots, nonMuLockSlots, smokeTestSlots, boo
                     randomWait()
                     echo 'Bootstrap clients'
                     // Temporarily modify env.exports to include the bootstrap timeout
-                    def custom_exports = "${env.exports} export DEFAULT_TIMEOUT=${env.bootstrap_timeout};"
+                    def custom_exports = shEscape("${env.exports} export DEFAULT_TIMEOUT=${env.bootstrap_timeout};")
                     // The helper doesn't easily allow overriding env.exports. For this unique case, we'll keep the logic inline to modify the environment variable within the script block for the special DEFAULT_TIMEOUT.
                     def res_init_clients = 1
                     withIdleTimeout {
@@ -926,6 +1025,7 @@ def nameDisplay(params) {
 
     if (params.must_deploy) buildLabel << 'deploy'
     if (params.must_run_core) buildLabel << 'core'
+    if (params.must_run_upgrade) buildLabel << 'upgrade'
     if (params.must_sync) buildLabel << 'reposync'
 
     buildLabel << buildComponentLabel("proxy", params, [
