@@ -213,6 +213,23 @@ test('stage-status: a timeout while the stage is being recorded is a timeout, an
     assert statusOf(ctx)['A'].status == 'timeout'
 }
 
+test('stage-status: an interruption of the write that ends a finished stage goes on, and the stage stays ok') {
+    def ctx = newStages()
+    def calls = 0
+    ctx.fake.writeJSON = { Map m ->
+        calls++
+        if (calls == 2) { throw interrupted('Timeout has been exceeded') }   // the write of the end of run(), after the body
+        ctx.fake.writes << [file: m.file, json: m.json]
+    }
+    def ran = false
+    assert raised { ctx.helper.run('A') { ran = true } } instanceof FlowInterruptedException
+    assert ran
+    ctx.helper.settle()
+    def a = statusOf(ctx)['A']
+    assert a.status == 'ok' && a.duration_s != null   // its results exist: not timeout
+    assert statusOf(ctx)['B'].status == 'not_run'     // what did not start is not_run
+}
+
 test('stage-status: parallel branches never write at the same time, and the file ends with the newest state') {
     def ctx = newStages()
     int active = 0

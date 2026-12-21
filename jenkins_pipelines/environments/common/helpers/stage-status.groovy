@@ -63,6 +63,9 @@ def run(String name, Closure body) {
         stage.reason = e.getMessage()
         throw e
     } finally {
+        // An interruption of this write is not caught above, on purpose: when the body succeeded, the stage did finish and
+        // its results exist, so it stays ok (calling it timeout would report missing results). The interruption goes on,
+        // and settle() marks the stages that did not start.
         stage.duration_s = ((System.currentTimeMillis() - stage.started_ms) / 1000) as int
         write()
     }
