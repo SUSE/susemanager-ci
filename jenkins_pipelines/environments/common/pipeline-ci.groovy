@@ -148,9 +148,10 @@ def run(params) {
             if (!isReference) {
                 plannedStages['Secondary - Finalize'] = 'cucumber:secondary_finishing'
             }
-            st.plan("${resultdirbuild}/stage_status.json".toString(), plannedStages)
 
             try {
+                // First statement of the try: an interruption of the first write still runs the finally
+                st.plan("${resultdirbuild}/stage_status.json".toString(), plannedStages)
                 stage('Clone terracumber, susemanager-ci') {
                     if (showProductChanges) {
                         // Rename build using product commit hash; the next build reads it back as previous_commit

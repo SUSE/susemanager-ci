@@ -22,6 +22,8 @@ import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException
 
 @Field String statusFile = ''
 @Field Map stages = [:]
+@Field boolean writing = false   // a write is going on: the parallel branches share this file
+@Field int version = 0           // counts the changes; a writer writes again until it has written the last one
 
 def plan(String file, Map planned) {
     statusFile = file
@@ -44,8 +46,10 @@ def run(String name, Closure body) {
     stage.status = 'running'
     stage.started_ms = System.currentTimeMillis()
     stage.started_at = new Date(stage.started_ms).format("yyyy-MM-dd'T'HH:mm:ss'Z'", TimeZone.getTimeZone('UTC'))
-    write()
     try {
+        // inside the try: an interruption of this write is classified like one of the body (timeout, aborted), and the
+        // body does not run
+        write()
         body()
         stage.status = 'ok'
     } catch (FlowInterruptedException e) {
@@ -84,12 +88,32 @@ def settle() {
     write()
 }
 
-// Never fails the build: a status file that cannot be written is only a missing report on the hub. An interruption is
-// not a write failure: it must reach the pipeline, or a cancelled build would go on into the next step.
+// One writer at a time: the parallel families call this at once, and two writeJSON on the same file could leave an old
+// snapshot over a newer one. A call that finds a write going on only counts its change and returns: the writer writes
+// again until it has written the last change. The script runs one step at a time (CPS), so the flag needs no lock.
 def write() {
     if (!statusFile) {
         return
     }
+    version++
+    if (writing) {
+        return
+    }
+    writing = true
+    try {
+        int written = -1
+        while (written != version) {
+            written = version
+            save()
+        }
+    } finally {
+        writing = false
+    }
+}
+
+// Never fails the build: a status file that cannot be written is only a missing report on the hub. An interruption is
+// not a write failure: it must reach the pipeline, or a cancelled build would go on into the next step.
+def save() {
     try {
         def list = stages.values().collect { s ->
             [name: s.name, status: s.status, rake_task: s.rake_task, started_at: s.started_at, duration_s: s.duration_s,

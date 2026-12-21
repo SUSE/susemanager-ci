@@ -199,6 +199,40 @@ test('stage-status: an interruption while writing goes on, and the body of the s
     assert raised { ctx.helper.settle() } instanceof FlowInterruptedException
 }
 
+test('stage-status: a timeout while the stage is being recorded is a timeout, and the body does not run') {
+    def ctx = newStages()
+    def calls = 0
+    ctx.fake.writeJSON = { Map m ->
+        calls++
+        if (calls == 1) { throw interrupted('Timeout has been exceeded') }   // the first write of run()
+        ctx.fake.writes << [file: m.file, json: m.json]
+    }
+    def ran = false
+    assert raised { ctx.helper.run('A') { ran = true } } instanceof FlowInterruptedException
+    assert !ran
+    assert statusOf(ctx)['A'].status == 'timeout'
+}
+
+test('stage-status: parallel branches never write at the same time, and the file ends with the newest state') {
+    def ctx = newStages()
+    int active = 0
+    int most = 0
+    boolean injected = false
+    ctx.fake.writeJSON = { Map m ->
+        active++
+        most = Math.max(most, active)
+        if (!injected) {
+            injected = true
+            ctx.helper.skip('B', 'other branch')   // the other branch changes the state while this write goes on
+        }
+        ctx.fake.writes << [file: m.file, json: m.json]
+        active--
+    }
+    ctx.helper.skip('A', 'this branch')
+    assert most == 1
+    assert statusOf(ctx)['A'].status == 'skipped' && statusOf(ctx)['B'].status == 'skipped'
+}
+
 test('stage-status: nothing is written before a plan') {
     def ctx = load('stage-status.groovy')
     ctx.helper.settle()
