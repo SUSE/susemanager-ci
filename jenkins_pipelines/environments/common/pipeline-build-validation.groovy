@@ -41,7 +41,7 @@ def run(params) {
                     error("must_run_upgrade is set but these parameters are empty: ${missingUpgradeParams.join(', ')}")
                 }
                 // The run must go from the released baseline to the target, through a client bootstrapped before and smoke-tested after
-                def upgradeRequired = ['must_deploy', 'enable_client_stages', 'must_boot_node', 'must_run_tests']
+                def upgradeRequired = ['must_deploy', 'enable_proxy_stages', 'enable_client_stages', 'must_boot_node', 'must_run_tests']
                 def upgradeDisabled = upgradeRequired.findAll { !params[it] }
                 if (upgradeDisabled) {
                     error("must_run_upgrade needs these parameters enabled: ${upgradeDisabled.join(', ')}")
