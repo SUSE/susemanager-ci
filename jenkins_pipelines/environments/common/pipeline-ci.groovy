@@ -7,6 +7,7 @@ import org.jenkinsci.plugins.pipeline.modeldefinition.Utils
 def run(params) {
     if (load('jenkins_pipelines/environments/common/helpers/quiet-window.groovy').skipIfQuiet()) { return }
     def safe = load('jenkins_pipelines/environments/common/helpers/safe-step.groovy')
+    def st = load('jenkins_pipelines/environments/common/helpers/stage-status.groovy')
     def scopes = load('jenkins_pipelines/environments/common/helpers/scopes-to-tags.groovy')
     def rke2 = load('jenkins_pipelines/environments/common/rke2/rke2.groovy')
     ansiColor('xterm') {
@@ -124,7 +125,33 @@ def run(params) {
                 "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/testsuite.log --runstep cucumber --cucumber-cmd '${safePrefix}cd /root/spacewalk/testsuite; ${env.exports} rake ${rake_target}'"
             }
 
+            // One short rake call per family (run_sets/secondary_{seq,par}_<family>.yml), in run order.
+            // Parallel families run concurrently: each parallel_cucumber uses the Capybara ports
+            // 8888+offset+N (N < 6), so every family gets its own CAPYBARA_PORT_OFFSET.
+            def sequentialFamilies = ['server', 'clients', 'onboarding', 'salt', 'actions', 'proxy',
+                                      'misc', 'cobbler', 'shared_state', 'diskcheck']
+            def parallelFamilies = ['server', 'clients']
+
+            // What the pipeline plans to run, in order, for the QE hub: a stage that is cut by a timeout or never
+            // starts leaves no cucumber report, and only this file says why (see helpers/stage-status.groovy).
+            // The keys are the stage names: runRake and the core stages record under STAGE_NAME.
+            def plannedStages = ['Sanity Check': 'cucumber:sanity_check', 'Core - Setup': 'cucumber:core, cucumber:reposync']
+            if (!isRke2) {
+                plannedStages['Core - Proxy'] = 'cucumber:proxy'
+            }
+            plannedStages['Core - Initialize clients'] = 'parallel:init_clients'
+            if (!isReference) {
+                sequentialFamilies.each { plannedStages["Sequential - ${it}".toString()] = "cucumber:secondary_seq_${it}".toString() }
+                parallelFamilies.each { plannedStages["Parallel - ${it}".toString()] = "cucumber:secondary_par_${it}".toString() }
+            }
+            plannedStages['Hub Testing'] = 'cucumber:hub_server_to_server'
+            if (!isReference) {
+                plannedStages['Secondary - Finalize'] = 'cucumber:secondary_finishing'
+            }
+
             try {
+                // First statement of the try: an interruption of the first write still runs the finally
+                st.plan("${resultdirbuild}/stage_status.json".toString(), plannedStages)
                 stage('Clone terracumber, susemanager-ci') {
                     if (showProductChanges) {
                         // Rename build using product commit hash; the next build reads it back as previous_commit
@@ -278,20 +305,25 @@ def run(params) {
                 }
 
                 stage('Sanity Check') {
-                    withIdleTimeout {
-                        sh cucumberCmd('cucumber:sanity_check')
+                    st.run(STAGE_NAME) {
+                        withIdleTimeout {
+                            sh cucumberCmd('cucumber:sanity_check')
 
+                        }
                     }
                 }
 
                 // --- CI rake states (copied from pipeline.groovy) ---
                 stage('Core - Setup') {
                     if (runCore) {
-                        withIdleTimeout {
-                            sh cucumberCmd('cucumber:core')
-                            sh cucumberCmd('cucumber:reposync')
+                        st.run(STAGE_NAME) {
+                            withIdleTimeout {
+                                sh cucumberCmd('cucumber:core')
+                                sh cucumberCmd('cucumber:reposync')
+                            }
                         }
                     } else {
+                        st.skip(STAGE_NAME, 'must_run_core=false')
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
@@ -299,20 +331,26 @@ def run(params) {
                 if (!isRke2) {
                     stage('Core - Proxy') {
                         if (runCore) {
-                            withIdleTimeout {
-                                sh cucumberCmd('cucumber:proxy')
+                            st.run(STAGE_NAME) {
+                                withIdleTimeout {
+                                    sh cucumberCmd('cucumber:proxy')
+                                }
                             }
                         } else {
+                            st.skip(STAGE_NAME, 'must_run_core=false')
                             Utils.markStageSkippedForConditional(STAGE_NAME)
                         }
                     }
                 }
                 stage('Core - Initialize clients') {
                     if (runCore) {
-                        withIdleTimeout {
-                            sh cucumberCmd('parallel:init_clients')
+                        st.run(STAGE_NAME) {
+                            withIdleTimeout {
+                                sh cucumberCmd('parallel:init_clients')
+                            }
                         }
                     } else {
+                        st.skip(STAGE_NAME, 'must_run_core=false')
                         Utils.markStageSkippedForConditional(STAGE_NAME)
                     }
                 }
@@ -324,18 +362,15 @@ def run(params) {
                         if (enabled) {
                             // catchInterruptions: false so an abort or idle timeout still exits the stage
                             catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
-                                withIdleTimeout { sh cucumberCmd(task, tags) }
+                                st.run(STAGE_NAME) {
+                                    withIdleTimeout { sh cucumberCmd(task, tags) }
+                                }
                             }
                         } else {
+                            st.skip(STAGE_NAME, 'disabled by the must_run_* parameters')
                             Utils.markStageSkippedForConditional(STAGE_NAME)
                         }
                     }
-                    // One short rake call per family (run_sets/secondary_{seq,par}_<family>.yml), in run order.
-                    // Parallel families run concurrently: each parallel_cucumber uses the Capybara ports
-                    // 8888+offset+N (N < 6), so every family gets its own CAPYBARA_PORT_OFFSET.
-                    def sequentialFamilies = ['server', 'clients', 'onboarding', 'salt', 'actions', 'proxy',
-                                              'misc', 'cobbler', 'shared_state', 'diskcheck']
-                    def parallelFamilies = ['server', 'clients']
                     // Reference jobs run no secondary tests: leave these stages out instead of showing them skipped.
                     if (!isReference) {
                         stage('Secondary - Sequential') {
@@ -375,6 +410,9 @@ def run(params) {
                 }
             }
             finally {
+                // Before anything else: records the stages that never started or were cut, and writes the file that
+                // the hub reads (abort-safe: a failure here must not skip the results)
+                safe.run('stage-status') { st.settle() }
                 stage('Save TF state') {
                     safe.run('deploy-report') { sh "test -f ${env.WORKSPACE}/results/sumaform/tools/deploy_report/deploy_report.py && python3 ${env.WORKSPACE}/results/sumaform/tools/deploy_report/deploy_report.py --folder ${env.WORKSPACE}/results/${env.BUILD_NUMBER} --parallelism ${deployParallelism} || true" }
                     safe.run('save-tfstate') { archiveArtifacts artifacts: "results/sumaform/terraform.tfstate, results/sumaform/.terraform/**/*, results/${env.BUILD_NUMBER}/*-timings.jsonl, results/${env.BUILD_NUMBER}/*-deploy-report.txt, results/${env.BUILD_NUMBER}/*-graph.dot.gz", allowEmptyArchive: true }

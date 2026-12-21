@@ -5,6 +5,7 @@
 #   validate.sh --shell-dir DIR   the same, and the shell of every sh step is also written to DIR, for shellcheck
 #                                 (shellcheck_report.py DIR)
 #   validate.sh --self-test   the fixtures of tests/fixtures: the good one must pass, the bad ones must fail
+#   validate.sh --helper-tests   the tests of jenkins_pipelines/environments/common/helpers (tests/helpers), no Jenkins
 #
 # Jenkins runs the pipelines with Groovy 2.4: the official image of that version is used, by its digest.
 # DOCKER=podman VOLUME_OPTIONS=ro,Z can be set to run it with podman.
@@ -31,6 +32,12 @@ if [ "${1:-}" = "--shell-dir" ]; then
     chmod 777 "$SHELL_DIR"
     rm -f "$SHELL_DIR"/*.sh "$SHELL_DIR/index.tsv"
     shift 2
+fi
+
+if [ "${1:-}" = "--helper-tests" ]; then
+    tests=.github/workflows/pipelines-validation/tests/helpers
+    exec "${DOCKER:-docker}" run --rm -v "$(pwd -P):/repo:${VOLUME_OPTIONS:-ro}" -w /repo "$IMAGE" \
+        groovy -cp "$tests/fakes" "$tests/run_helper_tests.groovy"
 fi
 
 if [ "${1:-}" = "--self-test" ]; then
