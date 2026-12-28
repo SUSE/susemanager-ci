@@ -128,6 +128,7 @@ module "mirror" {
   source = "./modules/mirror"
 
   base_configuration      = module.base.configuration
+  repository_disk_size    = 200
   customize_minima_file   = "mirror/etc/minima-customize.yaml"
   synchronize_immediately = true
   disable_cron            = true
