@@ -229,6 +229,9 @@ module "server" {
   base_configuration = merge(module.base.configuration,
     {
       mirror = null
+      // The server starts without organization credentials: the testsuite adds them after the PAYG products are synced
+      cc_username = null
+      cc_password = null
   })
   mirror_nfs_server    = false
   name                 = var.ENVIRONMENT_CONFIGURATION.server_containerized.name
