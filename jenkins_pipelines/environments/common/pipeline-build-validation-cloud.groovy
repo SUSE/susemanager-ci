@@ -202,13 +202,52 @@ def run(params) {
                     }
                 }
 
+                stage('Add PAYG connections') {
+                    if (params.must_sync && params.enable_paygo_stages && (deployed || !params.must_deploy)) {
+                        def nodesHandler = getNodesHandler()
+                        def res_payg_connections = 1
+                        withIdleTimeout {
+                            res_payg_connections = sh(script: "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/testsuite.log --runstep cucumber --cucumber-cmd 'unset ${nodesHandler.envVariableListToDisable.join(' ')}; ${env.exports} cd /root/spacewalk/testsuite; rake cucumber:build_validation_payg_connections'", returnStatus: true)
+                        }
+                        echo "PAYG connections status code: ${res_payg_connections}"
+                        sh "exit ${res_payg_connections}"
+                    }
+                }
+
+                stage('Sync. PAYG products and channels') {
+                    if (params.must_sync && params.enable_paygo_stages && (deployed || !params.must_deploy)) {
+                        def nodesHandler = getNodesHandler()
+                        // Only the PAYG minions take part: the server has no organization credentials yet
+                        def nodesToUnset = nodesHandler.envVariableListToDisable + nodesHandler.envVariableList.findAll { !it.contains('PAYGO') } + ['PROXY', 'MONITORING_SERVER']
+                        def res_sync_payg = 1
+                        withIdleTimeoutOf(productSyncIdleTimeoutMinutes) {
+                            res_sync_payg = sh(script: "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/testsuite.log --runstep cucumber --cucumber-cmd 'unset ${nodesToUnset.join(' ')}; ${env.exports} cd /root/spacewalk/testsuite; rake cucumber:build_validation_reposync'", returnStatus: true)
+                        }
+                        echo "PAYG products and channels synchronization status code: ${res_sync_payg}"
+                        sh "exit ${res_sync_payg}"
+                    }
+                }
+
+                stage('Add organization credentials') {
+                    if (params.must_sync && (deployed || !params.must_deploy)) {
+                        def res_scc_credentials = 1
+                        withIdleTimeout {
+                            res_scc_credentials = sh(script: "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/testsuite.log --runstep cucumber --cucumber-cmd '${env.exports} cd /root/spacewalk/testsuite; rake cucumber:build_validation_scc_credentials'", returnStatus: true)
+                        }
+                        echo "Organization credentials status code: ${res_scc_credentials}"
+                        sh "exit ${res_scc_credentials}"
+                    }
+                }
+
                 stage('Sync. products and channels') {
                     if (params.must_sync && (deployed || !params.must_deploy)) {
                         // Get minion list from terraform state list command
                         def nodesHandler = getNodesHandler()
                         def res_sync_products = 1
+                        // With PAYG stages, the PAYG pass already added the PAYG products
+                        def paygoSyncedExport = params.enable_paygo_stages ? 'export PAYG_PRODUCTS_SYNCED=true; ' : ''
                         withIdleTimeoutOf(productSyncIdleTimeoutMinutes) {
-                            res_sync_products = sh(script: "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/testsuite.log --runstep cucumber --cucumber-cmd 'unset ${nodesHandler.envVariableListToDisable.join(' ')}; ${env.exports} cd /root/spacewalk/testsuite; rake cucumber:build_validation_reposync'", returnStatus: true)
+                            res_sync_products = sh(script: "./terracumber-cli ${common_params} --logfile ${resultdirbuild}/testsuite.log --runstep cucumber --cucumber-cmd 'unset ${nodesHandler.envVariableListToDisable.join(' ')}; ${paygoSyncedExport}${env.exports} cd /root/spacewalk/testsuite; rake cucumber:build_validation_reposync'", returnStatus: true)
                         }
                         echo "Custom channels and MU repositories synchronization status code: ${res_sync_products}"
                         sh "exit ${res_sync_products}"
