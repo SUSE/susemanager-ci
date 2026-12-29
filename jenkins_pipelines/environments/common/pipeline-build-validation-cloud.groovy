@@ -43,9 +43,12 @@ def run(params) {
 
             // The new Jenkins has no /home/jenkins/.credentials on its agents: the same
             // content is provided by the sumaform-secrets credential and sourced from a temporary file.
-            def credInit = 'set +x; credFile=$(mktemp); echo "$SECRET_CONTENT" > "${credFile}"; chmod 600 "${credFile}"; . "${credFile}"; rm -f "${credFile}"; set -x'
+            // The sumaform-byos-secrets file credential (same format: TF_VAR_* exports) provides TF_VAR_SLES_REGISTRATION_CODE,
+            // the SCC registration code the BYOS minions use to add the repositories needed by their setup.
+            def credInit = 'set +x; credFile=$(mktemp); echo "$SECRET_CONTENT" > "${credFile}"; chmod 600 "${credFile}"; . "${credFile}"; rm -f "${credFile}"; . "${BYOS_SECRETS_FILE}"; set -x'
             def withCreds = { Closure body ->
-                withCredentials([string(credentialsId: 'sumaform-secrets', variable: 'SECRET_CONTENT')]) { body() }
+                withCredentials([string(credentialsId: 'sumaform-secrets', variable: 'SECRET_CONTENT'),
+                                 file(credentialsId: 'sles-scc-registration-code', variable: 'BYOS_SECRETS_FILE')]) { body() }
             }
 
             GString tfvarsPrepareScript = "${WORKSPACE}/susemanager-ci/jenkins_pipelines/scripts/tf_vars_generator/prepare_tfvars.py"
